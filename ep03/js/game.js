@@ -1,0 +1,1053 @@
+/* STEAM QUEST EP03 · game.js — ห้องแล็บเติมพลังงาน: ด่าน โจทย์ คำใบ้ EXP บทพูด และการควบคุม
+ * ผู้ดูแล: Claude
+ */
+'use strict';
+
+AFRAME.registerComponent('sq-text', {
+  schema: {
+    text: { default: '' }, width: { default: 1 }, height: { default: 0.3 }, size: { default: 0.07 },
+    color: { default: C.text }, bg: { default: C.panel }, border: { default: C.cyan }, align: { default: 'center' },
+    weight: { default: '600' }, glow: { default: false }, variant: { default: 'panel' }, hover: { default: false }, tag: { default: '' },
+    lead: { default: '' }, leadColor: { default: '#FFFFFF' }
+  },
+  init: function () {
+    this.canvas = document.createElement('canvas');
+    this.tex = new THREE.CanvasTexture(this.canvas);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.anisotropy = 2;
+    this.mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false });
+    SQ.texts.add(this);
+  },
+  update: function (old) {
+    var d = this.data;
+    if (!this.mesh || old.width !== d.width || old.height !== d.height) {
+      if (this.mesh) this.mesh.geometry.dispose();
+      this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(d.width, d.height), this.mat);
+      this.el.setObject3D('mesh', this.mesh);
+    }
+    this.draw();
+  },
+  draw: function () {
+    var d = this.data, ppm = QP[SQ.quality].ppm;
+    var W = Math.max(32, Math.round(d.width * ppm)), H = Math.max(32, Math.round(d.height * ppm));
+    var cv = this.canvas;
+    if (cv.width !== W || cv.height !== H) {
+      cv.width = W; cv.height = H;
+      this.tex.dispose();
+      this.tex = new THREE.CanvasTexture(cv); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 2;
+      this.mat.map = this.tex; this.mat.needsUpdate = true;
+    }
+    var ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    var accent = d.border === 'none' ? C.cyan : d.border, isBtn = d.variant === 'button';
+    if (d.bg !== 'none') {
+      drawChrome(ctx, W, H, ppm, accent, isBtn, d.hover);
+    }
+    var fs = d.size * ppm, pad = W * (isBtn ? 0.08 : 0.07), lines, lh;
+    for (var i = 0; i < 6; i++) {
+      ctx.font = d.weight + ' ' + Math.round(fs) + 'px ' + FONT;
+      lines = wrapLines(ctx, d.text, W - pad * 2); lh = fs * 1.32;
+      if (d.lead) lines = [d.lead].concat(lines);
+      if (lines.length * lh <= H * 0.84) break;
+      fs *= 0.86;
+    }
+    ctx.fillStyle = (isBtn && d.hover) ? '#FFFFFF' : d.color;
+    ctx.textBaseline = 'middle'; ctx.textAlign = d.align;
+    if (d.variant === 'subtitle') {
+      // ซับแบบหนัง: ขอบดำหนารอบตัวอักษร อ่านออกบนทุกฉาก
+      var sx = d.align === 'left' ? pad : d.align === 'right' ? W - pad : W / 2, sy = H / 2 - (lines.length - 1) * lh / 2;
+      ctx.lineJoin = 'round'; ctx.lineWidth = fs * 0.2; ctx.strokeStyle = 'rgba(0,0,0,0.92)';
+      ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = fs * 0.25;
+      lines.forEach(function (ln, k) { ctx.strokeText(ln, sx, sy + k * lh); });
+      ctx.shadowBlur = 0;
+      if (d.lead) { ctx.fillStyle = d.leadColor; ctx.fillText(lines[0], sx, sy); ctx.fillStyle = d.color; lines = lines.slice(1); sy += lh;
+        lines.forEach(function (ln, k) { ctx.fillText(ln, sx, sy + k * lh); }); this.tex.needsUpdate = true; return; }
+    } else if (d.glow) { ctx.shadowColor = d.color; ctx.shadowBlur = fs * 0.5; }
+    else if (QUALITY_ORDER.indexOf(SQ.quality) >= 1) { ctx.shadowColor = rgba(accent, 0.45); ctx.shadowBlur = fs * 0.16; }
+    var x = d.align === 'left' ? pad : d.align === 'right' ? W - pad : W / 2;
+    var y0 = H / 2 - (lines.length - 1) * lh / 2;
+    var base = ctx.fillStyle;
+    lines.forEach(function (ln, k) { ctx.fillStyle = (d.lead && k === 0) ? d.leadColor : base; ctx.fillText(ln, x, y0 + k * lh); });
+    ctx.shadowBlur = 0;
+    this.tex.needsUpdate = true;
+  },
+  remove: function () { SQ.texts.delete(this); this.tex.dispose(); this.mat.dispose(); if (this.mesh) this.mesh.geometry.dispose(); }
+});
+function redrawAllTexts() { SQ.texts.forEach(function (t) { t.draw(); }); }
+
+// ปุ่มที่กดได้ทั้งเลเซอร์ แตะ และเมาส์
+AFRAME.registerComponent('sq-button', {
+  init: function () {
+    var el = this.el;
+    el.classList.add('clickable');
+    el.setAttribute('sq-text', 'variant', 'button');
+    el.addEventListener('mouseenter', function () { el._scaleTo = 1.07; el.setAttribute('sq-text', 'hover', true); });
+    el.addEventListener('mouseleave', function () { el._scaleTo = 1; el.setAttribute('sq-text', 'hover', false); });
+    Tweens.add(el);
+    el.addEventListener('click', function (e) {
+      if (!el.object3D.visible) return;
+      var now = performance.now(); if (now - (el._last || 0) < 250) return; el._last = now;
+      Sound.click(); haptic(0.3, 30);
+      if (el._onClick) el._onClick(e);
+    });
+  }
+});
+
+function textEnt(parent, pos, opts, rot) {
+  var a = { position: pos, 'sq-text': opts }; if (rot) a.rotation = rot;
+  return ent(parent, a);
+}
+function button(parent, pos, label, w, h, onClick, opts) {
+  var o = Object.assign({ text: label, width: w, height: h, size: Math.min(h * 0.44, 0.056) }, opts || {});
+  var e = ent(parent, { position: pos, 'sq-text': o, 'sq-button': '' });
+  e._onClick = onClick; return e;
+}
+function setText(e, text, extra) { e.setAttribute('sq-text', Object.assign({ text: text }, extra || {})); }
+function show(e, on) {
+  if (on && !e.object3D.visible) { e.object3D.scale.setScalar(0.88); Tweens.add(e); e._scaleTo = 1; }
+  e.object3D.visible = on;
+  if (e.hasAttribute('sq-button') || e.classList.contains('cell')) e.classList.toggle('clickable', on);
+}
+function refreshRaycasters() {
+  document.querySelectorAll('[raycaster]').forEach(function (r) {
+    var c = r.components.raycaster; if (c && c.refreshObjects) c.refreshObjects();
+  });
+}
+
+// ---------- เสียงและการสั่น ----------
+var Sound = {
+  ctx: null,
+  init: function () { try { this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume(); } catch (e) {} },
+  tone: function (f, dur, type, vol, delay) {
+    if (!SQ.sound || !this.ctx) return;
+    var t = this.ctx.currentTime + (delay || 0), o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type || 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.15, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+  },
+  click: function () { this.tone(880, 0.06, 'triangle', 0.06); },
+  cell: function () { this.tone(620, 0.05, 'sine', 0.05); },
+  good: function () { var s = this; [523, 659, 784, 1046].forEach(function (f, i) { s.tone(f, 0.18, 'triangle', 0.12, i * 0.08); }); },
+  bad: function () { this.tone(180, 0.25, 'sawtooth', 0.06); },
+  zero: function () { this.tone(110, 0.9, 'sine', 0.2); this.tone(55, 1.2, 'triangle', 0.12, 0.1); },
+  sweep: function (f1, f2, dur, type, vol, delay) {
+    if (!SQ.sound || !this.ctx) return;
+    var t = this.ctx.currentTime + (delay || 0), o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.12, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + dur + 0.05);
+  },
+  boot: function () { this.sweep(220, 880, 0.5, 'sine', 0.1); this.tone(1320, 0.12, 'triangle', 0.08, 0.55); },
+  warp: function () { this.sweep(120, 1400, 1.1, 'sawtooth', 0.07); this.sweep(80, 40, 1.4, 'sine', 0.15, 0.6); },
+  open: function () { this.sweep(200, 1200, 1.2, 'triangle', 0.1); this.tone(523, 0.4, 'sine', 0.1, 1.1); this.tone(784, 0.6, 'sine', 0.1, 1.25); }
+};
+function haptic(intensity, ms) {
+  document.querySelectorAll('[laser-controls]').forEach(function (h) {
+    try {
+      var tc = h.components['tracked-controls'], src = tc && tc.controller;
+      var act = src && src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0];
+      if (act && act.pulse) act.pulse(intensity, ms);
+    } catch (e) {}
+  });
+}
+var Voice = {
+  v: null,
+  init: function () {
+    if (!('speechSynthesis' in window)) return;
+    var pick = function () { Voice.v = speechSynthesis.getVoices().find(function (x) { return /^th/i.test(x.lang); }) || null; };
+    pick(); speechSynthesis.onvoiceschanged = pick;
+  },
+  say: function (text) {
+    if (!CFG.VOICE || !SQ.sound || !this.v) return;
+    try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(text); u.voice = this.v; u.lang = this.v.lang; u.rate = 1; speechSynthesis.speak(u); } catch (e) {}
+  }
+};
+
+// ---------- ระบบคุณภาพกราฟิก ----------
+function pickAutoQuality() {
+  var ua = navigator.userAgent;
+  if (/OculusBrowser|Quest/i.test(ua)) return 'MEDIUM';
+  if (/Mobi|Android|iPad|iPhone/i.test(ua)) return (navigator.deviceMemory && navigator.deviceMemory <= 3) ? 'LOW' : 'MEDIUM';
+  return 'HIGH';
+}
+function applyQuality(q, why) {
+  SQ.quality = q;
+  var sc = $('scene'), r = sc.renderer, p = QP[q];
+  if (r) {
+    if (!r.xr.isPresenting) {
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, p.pr));
+      try { r.xr.setFramebufferScaleFactor(p.xr); } catch (e) {}
+    }
+    try { r.xr.setFoveation(p.fov); } catch (e) {}
+  }
+  buildStars(); starsVisible();
+  // ของตกแต่งที่สร้างครั้งเดียวตอนเปิดเกม: ซ่อนในระดับ LOW (เช่น เปลี่ยนเป็น LOW ระหว่างเล่น)
+  if (Env.ringA) Env.ringA.visible = qi() >= 1;
+  if (Env.ringB) Env.ringB.visible = qi() >= 1;
+  redrawAllTexts();
+  if (UI.btnQuality) setText(UI.btnQuality, 'คุณภาพ: ' + QNAME[q]);
+  $('btnQuality2d').textContent = 'คุณภาพ: ' + QNAME[q];
+  if (why) toast(why);
+}
+function cycleQuality() {
+  SQ.autoQuality = false;
+  var i = (QUALITY_ORDER.indexOf(SQ.quality) + 1) % QUALITY_ORDER.length;
+  applyQuality(QUALITY_ORDER[i], 'คุณภาพกราฟิก: ' + QNAME[QUALITY_ORDER[i]]);
+}
+
+AFRAME.registerSystem('sq-loop', {
+  tick: function (time, dt) {
+    if (!dt || dt > 500) return;
+    Fps.t += dt; Fps.n++; Fps.levelT += dt; Fps.levelN++;
+    if (time - Fps.lastCheck > 5000) {
+      var avg = Fps.n / (Fps.t / 1000), target = SQ.inXR ? 72 : 50;
+      if (SQ.autoQuality && time > Fps.warm && avg < target * 0.85) {
+        var i = QUALITY_ORDER.indexOf(SQ.quality);
+        if (i > 0) { applyQuality(QUALITY_ORDER[i - 1], 'ลดคุณภาพเป็น "' + QNAME[QUALITY_ORDER[i - 1]] + '" เพื่อให้ลื่นขึ้น'); Fps.warm = time + 4000; }
+      }
+      Fps.t = 0; Fps.n = 0; Fps.lastCheck = time;
+    }
+    updateParticles(dt / 1000);
+    updateAnims(performance.now() / 1000);
+  }
+});
+
+function percyBoot() { Anim.bootUntil = performance.now() / 1000 + 0.7; Sound.boot(); setTimeout(function () { percyEyeColor(C.cyan); }, 720); }
+
+// ---------- อนุภาคและแอนิเมชัน ----------
+function burst(center, color) {
+  var n = QP[SQ.quality].particles;
+  for (var i = 0; i < n; i++) {
+    var m = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color: color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    m.position.copy(center); m.scale.setScalar(0.06 + Math.random() * 0.05);
+    m.userData = { v: new THREE.Vector3((Math.random() - 0.5) * 2.2, Math.random() * 2, (Math.random() - 0.1) * 1.4), life: 1 };
+    SQ.world.object3D.add(m); SQ.particles.push(m);
+  }
+}
+function updateParticles(dt) {
+  for (var i = SQ.particles.length - 1; i >= 0; i--) {
+    var m = SQ.particles[i], u = m.userData;
+    u.life -= dt * 1.1; u.v.y -= 2.0 * dt; m.position.addScaledVector(u.v, dt);
+    m.material.opacity = Math.max(0, u.life);
+    if (u.life <= 0) { SQ.world.object3D.remove(m); m.material.dispose(); SQ.particles.splice(i, 1); }
+  }
+}
+var Tweens = { set: new Set(), add: function (el) { if (el._scaleTo === undefined) el._scaleTo = 1; this.set.add(el); },
+  tick: function (dt) {
+    var k = Math.min(1, dt * 14);
+    this.set.forEach(function (el) { var s = el.object3D.scale.x, t = el._scaleTo; if (Math.abs(t - s) > 0.001) el.object3D.scale.setScalar(s + (t - s) * k); });
+  } };
+var Anim = { zeroUntil: 0, flashRows: [], flashUntil: 0, last: 0, fadeT0: 0, fadeDur: 0, bootUntil: 0 };
+function flashScreen(color, dur) {
+  if (!Env.fade) return;
+  Env.fade.material.color.set(color); Anim.fadeT0 = performance.now() / 1000; Anim.fadeDur = dur;
+}
+function updateAnims(t) {
+  var dt = Anim.last ? Math.min(0.1, t - Anim.last) : 0.016; Anim.last = t;
+  if (Env.fade) {
+    var fp = Anim.fadeDur ? (t - Anim.fadeT0) / Anim.fadeDur : 1;
+    Env.fade.material.opacity = fp >= 1 ? 0 : Math.sin(Math.min(1, fp) * Math.PI) * 0.95;
+    Env.fade.visible = Env.fade.material.opacity > 0.01;
+  }
+  if (t < Anim.bootUntil) percyEyeColor(Math.floor(t * 12) % 2 ? C.cyan : '#141C44');
+  updateEnv(t, dt); Tweens.tick(dt); updateCells(dt); updateCast(t, dt); updateCutscene(t, dt);
+  Story.power += (Story.powerTarget - Story.power) * Math.min(1, dt * 1.5);
+  if (Story.scene === 'lab') updateLab(t, dt);
+  if (percy) {
+    percy.object3D.position.y = 0.88 + Math.sin(t * 1.8) * 0.025; percy.object3D.rotation.y = Math.sin(t * 0.7) * 0.25;
+    if (percy.arms && percy.arms.length === 2) { percy.arms[0].rotation.z = -0.5 + Math.sin(t * 3) * 0.15; percy.arms[1].rotation.z = 0.5 + Math.sin(t * 3 + 1) * 0.35; }
+  }
+  if (UI.zero) {
+    var on = t < Anim.zeroUntil;
+    UI.zero.object3D.visible = on;
+    if (on) UI.zero.object3D.scale.setScalar(1 + Math.sin(t * 20) * 0.04);
+  }
+  if (Anim.flashRows.length) {
+    var lit = t < Anim.flashUntil && Math.floor(t * 4) % 2 === 0;
+    Anim.flashRows.forEach(function (r) { for (var c = 0; c < 10; c++) { var i = r * 10 + c; if (!S.cells[i]) paintCell(i, lit ? 'flash' : null); } });
+    if (t >= Anim.flashUntil) { Anim.flashRows.forEach(function (r) { for (var c = 0; c < 10; c++) paintCell(r * 10 + c); }); Anim.flashRows = []; }
+  }
+}
+
+// ---------- คริสตัลในประตู ----------
+var CELL_MATS = null, cellVis = [], cellScale = [], cellDelay = [];
+function cellMaterials() {
+  if (CELL_MATS) return CELL_MATS;
+  CELL_MATS = {};
+  ['off', 'cyan', 'pink', 'flash'].forEach(function (k) {
+    CELL_MATS[k] = new THREE.MeshBasicMaterial({ map: cellTexture(k), transparent: true, depthWrite: false });
+  });
+  return CELL_MATS;
+}
+function updateCells(dt) {
+  for (var i = 0; i < cellVis.length; i++) {
+    if (cellDelay[i] > 0) { cellDelay[i] -= dt; continue; }
+    var target = S.cells[i] ? 1.04 : 1, s = cellVis[i].scale.x;
+    if (Math.abs(s - target) > 0.002) cellVis[i].scale.setScalar(s + (target - s) * Math.min(1, dt * 12));
+    var z = S.cells[i] ? 0.012 : 0; cellVis[i].position.z += (z - cellVis[i].position.z) * Math.min(1, dt * 12);
+  }
+}
+function rippleIn() { for (var i = 0; i < cellVis.length; i++) { cellVis[i].scale.setScalar(0.01); cellDelay[i] = ((i % 10) + Math.floor(i / 10)) * 0.02; } }
+function popCell(i) { cellVis[i].scale.setScalar(1.28); }
+
+// ---------- UI ในโลก (จัดวาง 3 โซนสมมาตรตามภาพ) ----------
+var UI = {};
+var cellEls = [];
+
+function buildUI(world) {
+  // โซนกลาง: ประตู 10×10
+  var portal = ent(world, { position: PORTAL.x + ' ' + PORTAL.y + ' ' + PORTAL.z });
+  var cellGeo = new THREE.PlaneGeometry(CELL * 124 / 100, CELL * 124 / 100);
+  for (var r = 0; r < 10; r++) {
+    for (var c = 0; c < 10; c++) {
+      var x = (c - 4.5) * PITCH, y = (4.5 - r) * PITCH, idx = r * 10 + c;
+      var cell = ent(portal, { class: 'cell clickable', position: x + ' ' + y + ' 0' });
+      var hit = new THREE.Mesh(new THREE.PlaneGeometry(CELL, CELL), new THREE.MeshBasicMaterial({ visible: false }));
+      cell.setObject3D('mesh', hit);
+      var vis = new THREE.Mesh(cellGeo, cellMaterials().off); vis.raycast = function () {};
+      cell.object3D.add(vis); cellVis.push(vis); cellScale.push(1); cellDelay.push(0);
+      cell.dataset.idx = idx;
+      cell.addEventListener('click', onCellClick);
+      cellEls.push(cell);
+    }
+  }
+  // ปุ่มเติมทั้งแถว (แสดงเฉพาะด่านจุดไฟ)
+  UI.rowBtns = [];
+  for (var rr = 0; rr < 10; rr++) {
+    (function (row) {
+      var b = button(portal, (-6.8 * PITCH) + ' ' + ((4.5 - row) * PITCH) + ' 0', 'แถว', 0.14, 0.115, function () { toggleRow(row); }, { size: 0.044 });
+      UI.rowBtns.push(b);
+    })(rr);
+  }
+  // แผงโจทย์ด้านบนประตู
+  UI.question = textEnt(world, '0 2.26 -2.14', { text: '', width: 1.98, height: 0.44, size: 0.068, border: C.cyan });
+  // แถบพลังงานยาน (ถังที่เติมแล้ว 6 ถัง)
+  UI.msg = textEnt(world, '0 2.6 -2.14', { text: '', width: 1.98, height: 0.17, size: 0.056, border: C.pink, weight: '700' });
+  UI.msg.object3D.visible = false;
+
+  // โซนซ้าย: เพอร์ซี่ + กล่องคำพูดชมพู + กล่องสถานะฟ้า + ปุ่มแคปซูล 3 ปุ่ม
+  var left = ent(world, { position: '-1.38 1.14 -1.68', rotation: '0 32 0' }); UI.left = left;
+  buildPercy(left);
+  UI.bubble = textEnt(left, '0 0.44 0', { text: 'เพอร์ซี่: ...zzz... (ปิดเครื่องอยู่)', width: 0.84, height: 0.24, size: 0.048, border: C.pink, align: 'left', weight: '600' });
+  UI.status = textEnt(left, '0 0.12 0', { text: '', width: 0.84, height: 0.28, size: 0.046, border: C.cyan, align: 'left', weight: '400' });
+  UI.btnHint = button(left, '0 -0.14 0', 'ขอคำใบ้', 0.72, 0.12, onHint, { border: C.pink, size: 0.048 });
+  UI.btnQuality = button(left, '0 -0.29 0', 'คุณภาพ: สูง', 0.72, 0.11, cycleQuality, { border: C.cyan, size: 0.044 });
+  UI.btnSound = button(left, '0 -0.43 0', 'เสียง: เปิด', 0.72, 0.11, toggleSound, { border: C.cyan, size: 0.044 });
+
+  // โซนขวา: ช่องคำตอบขอบมิ้นต์ + แป้นตัวเลขทรงแคปซูล 3×4
+  var right = ent(world, { position: '1.38 1.12 -1.68', rotation: '0 -32 0' });
+  UI.right = right;
+  UI.display = textEnt(right, '0 0.48 0', { text: 'คำตอบ: _ หน่วย', width: 0.66, height: 0.15, size: 0.056, border: C.mint });
+  var keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', 'ลบ', '0', 'ตกลง'];
+  UI.keys = keys.map(function (k, i) {
+    var col = i % 3, row = Math.floor(i / 3);
+    var opts = k === 'ตกลง' ? { border: C.mint, color: '#FFFFFF' }
+             : k === 'ลบ'   ? { border: C.orange, color: '#FFFFFF' }
+             : { border: C.cyan, color: '#FFFFFF' };
+    return button(right, ((col - 1) * 0.22) + ' ' + (0.28 - row * 0.155) + ' 0', k, 0.19, 0.125, function () { onKey(k); },
+      Object.assign({ size: k.length > 1 ? 0.044 : 0.06 }, opts));
+  });
+  UI.btnNext = button(right, '0 -0.36 0', 'ถัดไป ▶', 0.66, 0.135, onNext, { border: C.mint, color: C.mint });
+
+  // บทพูดกลางจอ
+  // กล่องบทพูดอยู่ "ใต้" ตาราง 100 ช่องแบบซับหนัง (ขอบบน y 0.53 ที่ระยะนี้ ไม่บังแถวล่างสุดของตาราง ทั้งในแว่น จอคอม และมือถือ)
+  // บทพูดแบบซับหนัง (ในแว่น) · บนมือถือ/คอมใช้ #cineSub ล่างจอแทน
+  UI.dialog = textEnt(world, '0 0.36 -1.6', { text: '', width: 1.9, height: 0.36, size: 0.06, border: C.cyan, align: 'left', weight: '600' });
+  UI.dialogNext = button(world, '0 0.13 -1.58', 'ถัดไป ▶', 0.42, 0.11, onDialogNext, { border: C.mint, color: C.mint });
+
+  // เลข 0 ตอนจบ
+  UI.zero = textEnt(world, '0 1.18 -1.7', { text: '0', width: 1, height: 1, size: 0.75, color: C.pink, bg: 'none', border: 'none', glow: true });
+  UI.zero.object3D.visible = false;
+}
+
+// ---------- เนื้อเรื่อง ----------
+// ตาม Story Line EP03: ยานของ ดร.โอไรออน พลังงานเหลือ 10% ต้องเติมถังให้ได้ตามร้อยละก่อนบินตามรอยไปทางตะวันออก
+// บทตรงกับไฟล์เสียง assets/voice/dlg (intro/break/alarm/outro) — ถ้าแก้บท ต้องสร้างไฟล์เสียงบรรทัดนั้นใหม่ด้วย
+var INTRO = [
+  ['ไค', 'ยานลำนี้ของพ่อเธอเหรอไลรา? เท่สุด ๆ ไปเลย!'],
+  ['ไลรา', 'พ่อเคยพาฉันขึ้นยานลำนี้ตอนเด็ก ๆ... แต่ตอนนี้พลังงานเหลือแค่ 10%'],
+  ['เพอร์ซี่', 'ถ้าจะบินไปทางตะวันออก ต้องเติมถังพลังงานทุกถัง ให้ได้ตามร้อยละที่แผงสั่ง'],
+  ['ไค', 'ง่ายมาก! ถังจุ 200 หน่วย ให้เติม 50% ก็เติม 50 หน่วยไง'],
+  ['ไลรา', 'เดี๋ยวก่อนไค! 50% คือครึ่งถัง ครึ่งหนึ่งของ 200 ต้องเป็น 100 นะ'],
+  ['เพอร์ซี่', 'ถูกต้อง! ร้อยละของจำนวน คือ ทุก ๆ 100 ส่วน เอามาเท่านั้นส่วน'],
+  ['ไค', 'อ๋อ... ถัง 200 มี 100 อยู่ 2 ชุด ก็เติมชุดละ 50 รวมเป็น 100!'],
+  ['เพอร์ซี่', 'เก่งมาก! เราคิดได้ทั้งแบบเศษส่วน และแบบบัญญัติไตรยางศ์'],
+  ['เพอร์ซี่', 'ผู้พิทักษ์ร้อยละ ก่อนเติมพลัง ขอเช็กพลังสมองหน่อยนะ!']
+];
+var BREAK = [
+  ['เพอร์ซี่', 'พักก่อน! ถอดแว่นแล้วคุยกับครูและเพื่อน\nคำถาม: ทำไม 60% ของ 200 จึงได้มากกว่า 60?'],
+  ['เพอร์ซี่', 'คำถาม: 25% ของ 80 คิดให้เร็วที่สุดได้อย่างไร?\nเมื่อครูบอกให้ไปต่อ แตะ "ถัดไป"']
+];
+var ALARM = [
+  ['เพอร์ซี่', 'เตือนภัย! มีอะไรบางอย่างดูดพลังงานออกจากถัง หายไปทีละ 10%!', 'alarm'],
+  ['ไลรา', 'ต้องคำนวณเติมให้ทัน แต่คิดให้รอบคอบนะ เติมเกินถังก็ล้น!']
+];
+var OUTRO = [
+  ['เพอร์ซี่', 'เติมพลังงานครบทุกถังแล้ว! ยานพร้อมออกบิน'],
+  ['ไค', 'แต่อะไรดูดพลังงานไปล่ะ? ฉันจะตามสายนี้ไปดูเอง!'],
+  ['ไลรา', 'ไค! รอด้วยสิ!'],
+  ['ไค', 'เจอแล้ว! ปลายสายมีสัญลักษณ์... เลข 0', 'sym'],
+  ['ไค', 'ซีโร่แน่ ๆ! เขาเป็นคนขโมยพลังงานของดาว'],
+  ['ไลรา', 'เดี๋ยวก่อน... ดูรอยต่อนี่สิ สายเพิ่งถูกต่อใหม่ ๆ เลย'],
+  ['ไลรา', 'เหมือนมีคนจงใจวางไว้ ให้เราเจอ'],
+  ['เพอร์ซี่', 'ศูนย์... ไม่ใช่... ข้อมูล... เสียหาย...', 'zero']
+];
+INTRO.vkey = 'intro'; BREAK.vkey = 'break'; ALARM.vkey = 'alarm'; OUTRO.vkey = 'outro';   // ชื่อชุดไฟล์เสียงพากย์ (assets/voice/dlg)
+var CHAR_COLOR = { 'ไลรา': C.pink, 'ไค': C.cyan, 'เพอร์ซี่': C.mint };
+
+// ---------- ตัวละครในฉาก (ไลรา/ไค): ตำแหน่ง ผู้พูด ท่าทาง ----------
+var Cast = { list: [], where: 'stage', speaker: '' };
+var CAST_HEIGHT = 1.32;   // ความสูงที่เห็นในฉาก (เมตร) เกมสเกลโมเดลให้สูงเท่านี้เสมอ ไม่ว่าโมเดลจะสร้างมาขนาดใด
+var CAST_POS = {
+  stage: { lyra: [-1.12, -1.5], kai: [1.12, -1.5] },   // ยืนขนาบตาราง 100 ช่อง (กล่องบทพูดอยู่ใต้ตาราง)
+  side:  { lyra: [-3.1, -2.3], kai: [3.1, -2.3] }   // ตอนเล่นด่าน ถอยออกไปยืนเชียร์ด้านข้างนอกแผง ไม่บังข้อความ
+};
+var CHEER = ['เยี่ยม!', 'เก่งมาก!', 'สุดยอด!', 'ถูกแล้ว!'], CHEER2 = ['ไปต่อเลย!', 'แม่นมาก!', 'เยส!', 'เท่สุด ๆ!'];
+function buildCast(world) {
+  [['lyra', 'ไลรา', C.pink], ['kai', 'ไค', C.cyan]].forEach(function (d, k) {
+    // 2 ชุด: ชุดนักเรียน (ห้องเก็บของ) และชุดผู้พิทักษ์อวกาศ (หลังวาร์ป) แสดงทีละชุด จึงไม่เพิ่ม draw calls
+    var rigs = { casual: buildCharacter(d[0], 'casual'), space: buildCharacter(d[0], 'space') }, ch = rigs.casual, el = ent(world, {});
+    ['casual', 'space'].forEach(function (o) {
+      var r = rigs[o]; r.s = CAST_HEIGHT / (r.height || 1); r.root.scale.setScalar(r.s); el.object3D.add(r.root);
+      if (r.lids) r.lids.visible = false;
+    });
+    var tag = textEnt(el, '0 ' + (CAST_HEIGHT + 0.11) + ' 0', { text: d[1], width: 0.3, height: 0.1, size: 0.05, border: d[2], color: '#9AA3C0' });
+    var c = { kind: d[0], name: d[1], color: d[2], ch: ch, rigs: rigs, el: el, tag: tag, pos: new THREE.Vector3(), target: new THREE.Vector3(),
+      ph: k * 1.7, walk: 0, blinkAt: 2 + k, jumpT0: -9, msg: '', msgUntil: 0, reach: false, speaking: false };
+    Cast[d[0]] = c; Cast.list.push(c);
+  });
+  castTo('stage', true); castOutfit('space');
+}
+function castOutfit(o) {
+  Cast.outfit = o;
+  Cast.list.forEach(function (c) {
+    ['casual', 'space'].forEach(function (k) { c.rigs[k].root.visible = k === o; });
+    c.ch = c.rigs[o];
+  });
+}
+function castTo(where, snap) {
+  Cast.where = where;
+  Cast.list.forEach(function (c) {
+    var p = CAST_POS[where][c.kind]; c.target.set(p[0], 0, p[1]); c.reach = false;
+    if (snap) { c.pos.copy(c.target); c.el.object3D.position.copy(c.pos); }
+  });
+}
+function castTag(c) {
+  var msg = c.msg && performance.now() < c.msgUntil, hi = msg || c.speaking;
+  setText(c.tag, msg ? c.msg : c.name, { width: msg ? 0.44 : 0.3, color: hi ? '#FFFFFF' : '#9AA3C0', size: msg ? 0.056 : 0.05 });
+  c.tag._scaleTo = hi ? 1.18 : 1; Tweens.add(c.tag);
+}
+function setSpeaker(name) {
+  Cast.speaker = name;
+  Cast.list.forEach(function (c) { var on = c.name === name; if (on !== c.speaking) { c.speaking = on; castTag(c); } });
+}
+function castSay(c, text, sec) { c.msg = text; c.msgUntil = performance.now() + (sec || 1.8) * 1000; castTag(c); }
+function castCheer() {
+  var t = performance.now() / 1000, i = randInt(0, CHEER.length - 1);
+  Cast.lyra.jumpT0 = t; Cast.kai.jumpT0 = t + 0.14;
+  castSay(Cast.lyra, CHEER[i]); castSay(Cast.kai, CHEER2[i]);
+}
+function castEncourage() { castSay(Cast.kai, 'สู้ ๆ!'); castSay(Cast.lyra, 'ไม่เป็นไรนะ'); }
+var _camV = new THREE.Vector3();
+function updateCast(t, dt) {
+  if (!Cast.list.length) return;
+  $('camera').object3D.getWorldPosition(_camV);
+  var k = Math.min(1, dt * 10);
+  Cast.list.forEach(function (c) {
+    var ch = c.ch, o = c.el.object3D, dx = c.target.x - c.pos.x, dz = c.target.z - c.pos.z, dist = Math.hypot(dx, dz), moving = dist > 0.02;
+    if (moving) { var st = Math.min(dist, dt * 1.7); c.pos.x += dx / dist * st; c.pos.z += dz / dist * st; c.walk += dt * 10; }
+    o.position.set(c.pos.x, 0, c.pos.z);
+    // หันหน้า: เดิน → ทิศที่เดิน, แตะประตู → หันเข้าประตู, ปกติ → หันหาผู้เล่น
+    var face = moving ? Math.atan2(dx, dz) : c.reach ? Math.atan2(PORTAL.x - c.pos.x, PORTAL.z - c.pos.z) : Math.atan2(_camV.x - c.pos.x, _camV.z - c.pos.z);
+    var df = Math.atan2(Math.sin(face - o.rotation.y), Math.cos(face - o.rotation.y)); o.rotation.y += df * Math.min(1, dt * 7);
+    var jp = (t - c.jumpT0) / 0.55, jumping = jp >= 0 && jp < 1;
+    ch.root.position.y = jumping ? Math.sin(jp * Math.PI) * 0.2 : moving ? Math.abs(Math.sin(c.walk)) * 0.03 : 0;
+    ch.root.scale.y = ch.s * (1 + Math.sin(t * 2.1 + c.ph) * 0.012);
+    // ขา (ถ้าโมเดลมี legL/legR): ก้าวเดินสลับ · กระโดดงอเข่าเล็กน้อย
+    if (ch.legL && ch.legR) {
+      var lg = moving ? Math.sin(c.walk) * 0.5 : jumping ? -0.25 : 0;
+      ch.legL.rotation.x += (lg - ch.legL.rotation.x) * k; ch.legR.rotation.x += ((jumping ? -0.25 : -lg) - ch.legR.rotation.x) * k;
+    }
+    // กะพริบตา (ถ้าโมเดลมี lids): ทุก 2.5–5 วินาที นาน 0.12 วินาที
+    if (ch.lids) {
+      if (t > c.blinkAt + 0.12) c.blinkAt = t + 2.5 + Math.random() * 2.5;
+      ch.lids.visible = t >= c.blinkAt && t < c.blinkAt + 0.12;
+    }
+    var lz = -0.12, rz = 0.12, lx = 0, rx = 0, hx = 0, hy = Math.sin(t * 0.6 + c.ph) * 0.12;
+    if (jumping) { lz = -2.5; rz = 2.5; }
+    else if (c.reach) { rx = -1.45; rz = 0.05; }
+    else if (moving) { lx = Math.sin(c.walk) * 0.55; rx = -lx; }
+    else if (c.speaking) { rz = 0.3 + (0.5 + 0.5 * Math.sin(t * 5 + c.ph)) * 0.55; rx = -0.5; hx = Math.sin(t * 6) * 0.07; hy = 0; }
+    else if (Cast.speaker) {
+      // หันศีรษะไปทางคนที่กำลังพูด (เพอร์ซี่อยู่ฝั่งซ้าย)
+      var other = Cast.speaker === 'ไลรา' ? Cast.lyra : Cast.speaker === 'ไค' ? Cast.kai : null;
+      hy = (other ? (other.pos.x > c.pos.x ? 1 : -1) : -1) * 0.4;
+    }
+    ch.armL.rotation.z += (lz - ch.armL.rotation.z) * k; ch.armR.rotation.z += (rz - ch.armR.rotation.z) * k;
+    ch.armL.rotation.x += (lx - ch.armL.rotation.x) * k; ch.armR.rotation.x += (rx - ch.armR.rotation.x) * k;
+    // ข้อศอก (ถ้าโมเดลมี foreL/foreR): งอเวลาพูดและเดิน
+    if (ch.foreL && ch.foreR) {
+      var fr = c.speaking ? -0.9 : moving ? -0.35 : c.reach ? 0 : -0.12, fl = moving ? -0.35 : -0.12;
+      ch.foreL.rotation.x += (fl - ch.foreL.rotation.x) * k; ch.foreR.rotation.x += (fr - ch.foreR.rotation.x) * k;
+    }
+    ch.head.rotation.x += (hx - ch.head.rotation.x) * k; ch.head.rotation.y += (hy - ch.head.rotation.y) * Math.min(1, dt * 4);
+    if (c.msg && performance.now() >= c.msgUntil) { c.msg = ''; castTag(c); }
+  });
+}
+
+// ---------- ฉาก: ห้องแล็บกลาง (ทั้งตอน) ----------
+var Story = { scene: 'lab', power: 1, powerTarget: 1, booted: true };
+function setScene(name) {
+  Story.scene = name; SQ.scene = name;
+  if (Lab.group) Lab.group.visible = name === 'lab';
+  starsVisible(); castOutfit('space'); applyLayout();
+}
+function starsVisible() {
+  Env.stars.concat(Env.nebula).forEach(function (o) { o.visible = false; });   // ห้องแล็บมีภาพท้องฟ้าในหน้าต่างแล้ว
+  if (Env.dust) Env.dust.visible = false;
+}
+// ประตู "ตื่น" ตามความคืบหน้า: ก่อนบูต 0 → บูต 0.2 → +0.13 ต่อด่านที่ผ่าน → ประตูเปิด 1
+function updatePower() {
+  var passed = S.results.filter(function (r) { return r && r.correct; }).length;
+  Story.powerTarget = Math.max(Story.powerTarget, Story.booted ? 0.2 + passed * 0.13 : 0);
+}
+var Touch = { timers: [], iv: null, pending: false };
+function startTouch() {
+  Touch.pending = true;
+  Cast.kai.target.set(0.5, 0, -1.88); Cast.kai.reach = true;      // ไคเดินไปแตะประตู
+  Sound.sweep(260, 780, 1.0, 'triangle', 0.06);
+  var step = 0;
+  Touch.iv = setInterval(function () {                              // ช่องคริสตัลสว่างไล่แนวทแยง แล้วค่อยดับ
+    for (var i = 0; i < 100; i++) if ((i % 10) + Math.floor(i / 10) === step) { S.cells[i] = 1; paintCell(i); }
+    Sound.tone(500 + step * 40, 0.05, 'sine', 0.035);
+    if (++step > 18) { clearInterval(Touch.iv); Touch.iv = null; }
+  }, 55);
+  Story.powerTarget = 0.12;
+  Touch.timers.push(setTimeout(finishTouch, 1900));
+}
+function finishTouch() {
+  if (!Touch.pending) return;
+  Touch.pending = false;
+  Touch.timers.forEach(clearTimeout); Touch.timers = [];
+  if (Touch.iv) { clearInterval(Touch.iv); Touch.iv = null; }
+  S.cells.fill(0); paintAll();
+  castTo('stage');
+}
+
+// ---------- ด่าน ----------
+// เติมถังพลังงาน 6 ถัง: P% ของถังจุ C หน่วย = A หน่วย · ผู้เล่นพิมพ์จำนวนหน่วยบนแป้นตัวเลข
+// ตาราง 100 ช่อง = ถังที่ใช้อยู่ (1 ช่อง = 1% ของถัง) · ทุกด่านสุ่มจากชุดตัวเลข · ตัวเลขไม่ซ้ำกับแบบทดสอบและใบงาน
+function mkQ(p, c) { return { P: p, C: c, A: p * c / 100, code: p + '% ของ ' + c }; }
+var LEVELS = [
+  { type: 'mean',  diff: 'ง่าย', gen: function () { var s = pick([[30, 200], [45, 200], [20, 300]]); return mkQ(s[0], s[1]); } },
+  { type: 'frac',  diff: 'ง่าย', gen: function () { var s = pick([[60, 200], [35, 200], [70, 300]]); return mkQ(s[0], s[1]); } },
+  { type: 'simp',  diff: 'กลาง', gen: function () { var s = pick([[25, 80], [50, 90], [75, 40], [20, 150]]); return mkQ(s[0], s[1]); } },
+  { type: 'rule3', diff: 'กลาง', gen: function () { var s = pick([[15, 300], [12, 400], [35, 600]]); return mkQ(s[0], s[1]); } },
+  { type: 'rule3b', diff: 'ยาก', gen: function () { var s = pick([[40, 250], [8, 350], [64, 50]]); return mkQ(s[0], s[1]); } },
+  { type: 'drain', diff: 'ยาก', gen: function () { return mkQ(10, pick([800, 450, 1200])); } }
+];
+function pick(a) { return a[randInt(0, a.length - 1)]; }
+function fmtN(x) { return String(+(+x).toFixed(6)); }
+function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+function isChoice(type) { return false; }
+function choicesOf(type, q) { return { opts: [] }; }
+var TANK_N = 6;
+var S = {
+  sid: 'TRIAL', hs: '', trial: true, mode: 'idle', li: -1, q: null, cells: new Array(100).fill(0),
+  input: '', attempts: 0, hints: 0, phase: 1, t0: 0, results: [], exp: 0, dialog: [], di: 0, afterDialog: null, lastAnswer: ''
+};
+
+function paintCell(i, override) {
+  var k = override || (S.cells[i] === 1 ? 'cyan' : S.cells[i] === 2 ? 'pink' : 'off');
+  var mat = cellMaterials()[k];
+  if (cellVis[i].material !== mat) { var wasOff = cellVis[i].material === CELL_MATS.off; cellVis[i].material = mat; if (wasOff && !override && k !== 'off') popCell(i); }
+  updateArc();
+}
+function paintAll(ripple) {
+  for (var i = 0; i < 100; i++) { var k = S.cells[i] === 1 ? 'cyan' : S.cells[i] === 2 ? 'pink' : 'off'; cellVis[i].material = cellMaterials()[k]; }
+  if (ripple) rippleIn();
+  updateArc();
+}
+function updateArc() { setArcTarget(litCount() / 100); }
+function fillRowMajor(n, val, start) { for (var i = start || 0, k = 0; k < n && i < 100; i++, k++) S.cells[i] = val; }
+function litCount() { var n = 0; for (var i = 0; i < 100; i++) if (S.cells[i]) n++; return n; }
+
+function answerOf(q) { return q.A; }
+function promptOf(type, q) {
+  var head = 'ถังจุ ' + q.C + ' หน่วย ';
+  if (type === 'drain') return head + 'ถูกดูดไป ' + q.P + '%\nต้องเติมคืนกี่หน่วย?';
+  head += 'เติม ' + q.P + '% ของถัง\n';
+  if (type === 'mean') return head + 'ทุก 100 หน่วย เติม ' + q.P + ' หน่วย · ต้องเติมกี่หน่วย?';
+  if (type === 'frac') return head + q.P + '/100 × ' + q.C + ' = ? หน่วย';
+  if (type === 'simp') return head + 'ต้องเติมกี่หน่วย? (ทำเศษส่วนอย่างต่ำก่อนได้)';
+  if (type === 'rule3') return head + '100 หน่วย → ' + q.P + ' หน่วย · ' + q.C + ' หน่วย → ? หน่วย';
+  return head + 'ใช้บัญญัติไตรยางศ์ หาว่าต้องเติมกี่หน่วย';
+}
+function lowest(p) { var g = gcd(p, 100); return [p / g, 100 / g]; }
+function explainOf(type, q) {
+  var P = q.P, C = q.C, A = fmtN(q.A);
+  if (type === 'mean') { var k = C / 100; return C + ' หน่วย = 100 หน่วย ' + k + ' ชุด · ชุดละ ' + P + ' หน่วย\n' + P + ' × ' + k + ' = ' + A + ' หน่วย'; }
+  if (type === 'simp') { var f = lowest(P); return P + '/100 = ' + f[0] + '/' + f[1] + '\n' + f[0] + '/' + f[1] + ' × ' + C + ' = ' + A + ' หน่วย'; }
+  if (type === 'rule3' || type === 'rule3b') return '100 หน่วย → ' + P + ' · 1 หน่วย → ' + P + '/100\n' + C + ' หน่วย → ' + P + '/100 × ' + C + ' = ' + A + ' หน่วย';
+  return P + '% ของ ' + C + ' = ' + P + '/100 × ' + C + ' = ' + A + ' หน่วย';
+}
+function hintOf(level, type, q) {
+  var P = q.P, C = q.C;
+  if (type === 'mean') return ['ถัง ' + C + ' หน่วย มี 100 หน่วยกี่ชุด?', C + ' = 100 หน่วย ' + (C / 100) + ' ชุด\nแต่ละชุดเติม ' + P + ' หน่วย', P + ' × ' + (C / 100) + ' = ?'][level - 1];
+  if (type === 'frac') return [P + '% เขียนเป็นเศษส่วนได้ ' + P + '/100', P + '/100 × ' + C + ' = ?', '(' + P + ' × ' + C + ') ÷ 100 = ?'][level - 1];
+  if (type === 'simp') { var f = lowest(P); return [P + '% = ' + P + '/100 ทำให้อย่างต่ำได้', P + '/100 = ' + f[0] + '/' + f[1], f[0] + '/' + f[1] + ' × ' + C + ' = ?'][level - 1]; }
+  if (type === 'drain') return ['ถูกดูดไป ' + P + '% = ' + P + '/100 ของถัง', P + '/100 × ' + C + ' = ?', 'หรือ ' + C + ' ÷ 10 = ?'][level - 1];
+  return ['100 หน่วย → เติม ' + P + ' หน่วย', '1 หน่วย → เติม ' + P + '/100 หน่วย', C + ' หน่วย → ' + P + '/100 × ' + C + ' = ?'][level - 1];
+}
+// คำตอบผิดแบบที่พบบ่อย → เพอร์ซี่ชี้ให้เห็นทันที
+function wrongMsg(g, q, type) {
+  if (g === q.P) return 'นั่นคือตัวเลขร้อยละ ยังไม่ใช่จำนวนหน่วยนะ';
+  if (g === q.P + q.C) return 'ไม่ได้นำมาบวกกันนะ';
+  if (type === 'drain' && g === q.C - q.A) return 'นั่นคือพลังงานที่เหลือ ไม่ใช่ที่ถูกดูดไป';
+  if (g === q.C - q.A) return 'นั่นคือส่วนที่ยังว่างในถัง';
+  if (g > q.C) return 'เกินความจุถัง พลังงานล้นแล้ว!';
+  if (g === q.A * 10 || g * 10 === q.A) return 'หลักผิดไป ลองตรวจการหารด้วย 100';
+  return '';
+}
+// เทพลังงานลงถัง (ตาราง 100 ช่อง): units หน่วย จากถังจุ C หน่วย · เกินถัง = ช่องชมพูทั้งตาราง
+function pourTank(units, C, val) {
+  var n = Math.round(units / C * 100);
+  S.cells.fill(0);
+  if (n > 100) S.cells.fill(2); else fillRowMajor(Math.max(0, n), val || 1);
+  paintAll(true);
+  return n;
+}
+
+function counterLine() {
+  if (S.mode === 'explain') return '';
+  var tm = S.timeLeft > 0 && S.mode === 'level' ? '  ·  ⏱ ' + Math.floor(S.timeLeft / 60) + ':' + ('0' + (S.timeLeft % 60)).slice(-2) : '';
+  return 'พิมพ์จำนวนหน่วยบนแป้น แล้วกด "ตกลง"' + tm;
+}
+function refreshQuestion(text) {
+  S.qText = text || S.qText;
+  var head = S.mode === 'tutorial' ? 'ฝึกใช้แผงเติมพลังงาน' : (S.li >= 0 ? 'ถังที่ ' + (S.li + 1) + '/6 · ' + LEVELS[S.li].diff : '');
+  var cl = counterLine();
+  setText(UI.question, head + '\n' + S.qText + (cl ? '\n' + cl : ''));
+}
+// แถบพลังงานยาน: เริ่ม 10% · เติมแต่ละถัง +15% → ครบ 6 ถัง = 100%
+function refreshMsg() {
+  var w = S.words || [], n = 0, bar = '';
+  for (var i = 0; i < TANK_N; i++) { if (w[i]) n++; bar += w[i] ? '■' : '□'; }
+  setText(UI.msg, 'ถังพลังงาน ' + bar + '  ·  พลังงานยาน ' + (10 + n * 15) + '%');
+  labTanks(w);
+}
+function refreshDisplay() { setText(UI.display, 'คำตอบ: ' + (S.input || '_') + ' หน่วย'); var e = $('disp2d'); if (e) e.textContent = (S.input || '_') + ' หน่วย'; }
+function refreshStatus() {
+  var lvl = Math.floor(S.exp / 100) + 1, passed = S.results.filter(function (r) { return r && r.correct; }).length;
+  var bal = S.balance || 0, seg = Math.round(bal / 10), bar = '';
+  for (var i = 0; i < 10; i++) bar += i < seg || (i === 0 && bal > 0) ? '■' : '□';
+  setText(UI.status, 'ผู้พิทักษ์ ' + (S.trial ? '(ทดลอง)' : S.sid) + '\nเลเวล ' + lvl + ' · EXP ' + S.exp + ' · ผ่าน ' + passed + '/6\nสมดุลดาว ' + bar + ' ' + bal + '%');
+}
+function say(text) { setText(UI.bubble, 'เพอร์ซี่: ' + text); var e = $('percy2d'); if (e) e.textContent = 'เพอร์ซี่: ' + text.replace(/\n/g, ' '); }
+
+function setAnswerUI(mode) {
+  UI.keys.forEach(function (k, i) { show(k, mode === 'keypad' || (mode === 'confirm' && i === 11)); });
+  show(UI.display, mode === 'keypad');
+  show(UI.btnNext, mode === 'next');
+  show(UI.btnHint, mode === 'keypad' || mode === 'confirm' || mode === 'choice');
+  if (Assess.opts.length && S.mode !== 'test') Assess.opts.forEach(function (b) { show(b, mode === 'choice'); });
+  S.answerMode = mode; syncPad2D();
+  refreshRaycasters();
+}
+// แผงควบคุม 2D ด้านล่างจอ สำหรับมือถือแนวตั้ง (แผงซ้าย/ขวาในฉากจะอยู่นอกจอ)
+function syncPad2D() {
+  var pad = $('pad2d'); if (!pad) return;
+  var mode = S.answerMode || 'none', compact = SQ.compact && !SQ.inXR;
+  pad.classList.toggle('hidden', !compact || S.mode === 'dialog' || S.mode === 'idle' || S.mode === 'cutscene' || S.mode === 'test');
+  pad.querySelectorAll('#keys2d button').forEach(function (b) {
+    b.hidden = !(mode === 'keypad' || (mode === 'confirm' && b.dataset.k === 'ตกลง'));
+  });
+  $('disp2d').hidden = mode !== 'keypad';
+  pad.querySelector('[data-k="hint"]').hidden = !UI.btnHint.object3D.visible;
+  var nx = pad.querySelector('[data-k="next"]');
+  nx.hidden = !UI.btnNext.object3D.visible; nx.textContent = UI.btnNext.getAttribute('sq-text').text;
+}
+function applyLayout() {
+  var portrait = window.innerWidth < window.innerHeight;
+  SQ.compact = !SQ.inXR && portrait;
+  var side = !SQ.compact && !(window.CS && CS.active);
+  if (UI.left) { UI.left.object3D.visible = side; UI.right.object3D.visible = side; }
+  if (UI.dialog && S.mode === 'dialog') { show(UI.dialog, SQ.inXR); show(UI.dialogNext, SQ.inXR); subtitleDom(true); refreshRaycasters(); }   // สลับเข้า/ออกแว่นระหว่างบทพูด
+  if (!SQ.inXR) {
+    var phoneLand = !portrait && window.innerHeight < 560;   // มือถือแนวนอน: กล้องเข้าใกล้ ตัวหนังสือบนแผงใหญ่ขึ้น
+    $('camera').setAttribute('position', '0 ' + (phoneLand ? 1.3 : 1.2) + ' ' + (portrait ? 1.75 : phoneLand ? -0.15 : 0.65));
+    // แนวตั้ง: ก้มมุมกล้องลงเล็กน้อย ให้ประตูอยู่ครึ่งบนของจอ ไม่ถูกแป้นด้านล่างบัง (ยกเว้นตอนคัตซีน มองตรง)
+    // คัตซีน: ล็อกกล้องให้มองหน้าตรง เพราะฉากหลังคัตซีนอยู่ด้านหน้าเท่านั้น หันไปทางอื่นจะเห็นแต่ความมืด
+    var lc = $('camera').components['look-controls'], cine = !!(window.CS && CS.active);
+    if (lc && lc.pitchObject) { lc.pitchObject.rotation.x = portrait && !cine ? -0.27 : 0; lc.yawObject.rotation.y = 0; }
+    $('camera').setAttribute('look-controls', 'enabled', !cine);
+  }
+  syncPad2D(); refreshRaycasters();
+}
+function showRowBtns(on) { UI.rowBtns.forEach(function (b) { show(b, on); }); refreshRaycasters(); }
+function showDialogUI(on) { show(UI.dialog, on && SQ.inXR); show(UI.dialogNext, on && SQ.inXR); show(UI.question, !on); subtitleDom(on); syncPad2D(); refreshRaycasters(); }
+// ซับล่างจอ (มือถือ/คอม) ใช้ร่วมกับคัตซีน: ชื่อผู้พูดสีของตัวละคร + บทพูดตัวขาวขอบดำ
+function subtitleDom(on, who, color, text) {
+  var box = $('cineSub'); if (!box) return;
+  if (who !== undefined) {
+    var w = box.querySelector('.who'); w.textContent = who || ''; w.style.display = who ? '' : 'none';
+    box.style.setProperty('--who', color || '#00E5FF');
+    box.querySelector('span').textContent = text || '';
+  }
+  box.classList.toggle('on', !!on && !SQ.inXR);
+  box.classList.toggle('dlg', !!on && S.mode === 'dialog');   // ระหว่างบทพูด แตะซับเพื่อไปต่อได้
+  document.body.classList.toggle('cine', !!on);
+}
+// แตะ/คลิกที่ซับ (หรือปุ่ม "ถัดไป") บนจอมือถือ/คอม = ไปบรรทัดถัดไป
+document.addEventListener('DOMContentLoaded', function () {
+  var box = $('cineSub'), last = 0; if (!box) return;
+  box.addEventListener('click', function () {
+    if (S.mode !== 'dialog') return;
+    var now = performance.now(); if (now - last < 250) return; last = now;
+    Sound.click(); onDialogNext();
+  });
+});
+
+// ---------- บทพูด ----------
+function playDialog(lines, after) {
+  S.mode = 'dialog'; S.dialog = lines; S.di = 0; S.afterDialog = after;
+  setAnswerUI('none'); showRowBtns(false); showDialogUI(true); castTo('stage'); showLine();
+}
+function showLine() {
+  var ln = S.dialog[S.di];
+  var col = CHAR_COLOR[ln[0]] || C.cyan;
+  setText(UI.dialog, ln[1], { lead: ln[0], leadColor: col, border: col });
+  subtitleDom(true, ln[0], col, ln[1]);
+  DlgVoice.say(S.dialog.vkey, ln.vi != null ? ln.vi : S.di, ln[1]); setSpeaker(ln[0]);
+  if (ln[2] === 'touch') startTouch();
+  if (ln[2] === 'boot') { percyBoot(); Story.booted = true; updatePower(); }
+  if (ln[2] === 'alarm') { labAlarm(true); Sound.sweep(900, 400, 0.5, 'square', 0.05); Sound.sweep(900, 400, 0.5, 'square', 0.05, 0.6); haptic(0.6, 200); }
+  if (ln[2] === 'sym') { labSymbol(true); Sound.zero(); haptic(0.5, 200); }
+  if (ln[2] === 'zero') { Anim.zeroUntil = performance.now() / 1000 + 1.6; percyEyeColor(C.pink); Sound.zero(); haptic(0.8, 300); }
+}
+function onDialogNext() {
+  if (S.mode !== 'dialog') return;
+  if (Touch.pending) finishTouch();   // กดข้ามระหว่างไคแตะประตู
+  DlgVoice.stop();
+  S.di++;
+  if (S.di < S.dialog.length) showLine();
+  else { showDialogUI(false); setSpeaker(''); var f = S.afterDialog; S.afterDialog = null; if (f) f(); }
+}
+
+// ---------- การเล่น ----------
+var TUT = { P: 10, C: 100 };   // ด่านฝึก: ถังจุ 100 หน่วย เติม 10% → 10 หน่วย
+function startTutorial() {
+  Music.play('m8_engine');
+  S.mode = 'tutorial'; S.input = ''; S.cells.fill(0); paintAll(); castTo('side');
+  S.words = []; refreshMsg(); show(UI.msg, true);
+  showRowBtns(false); setAnswerUI('keypad'); refreshDisplay();
+  refreshQuestion('ถังจุ 100 หน่วย เติม 10% ของถัง\nถังนี้ 1 ช่อง = 1 หน่วย · พิมพ์ 10 แล้วกด "ตกลง"');
+  say(SQ.inXR ? 'ชี้ที่แป้นตัวเลขแล้วกดไกปืน พิมพ์จำนวนหน่วย' : 'แตะแป้นตัวเลข พิมพ์จำนวนหน่วยที่จะเติม');
+}
+function startLevel(i) {
+  S.li = i; S.mode = 'level'; S.phase = 1; S.input = ''; S.attempts = 0; S.hints = 0; S.t0 = performance.now(); S.answers = []; S.hintLevels = []; S.timeouts = 0;
+  Fps.levelT = 0; Fps.levelN = 0; if (Cast.where !== 'side') castTo('side');
+  Music.play(i >= 3 ? 'm4_puzzle_b' : 'm8_engine');   // ครึ่งหลัง: พลังงานถูกดูด เพลงเร่งขึ้น
+  labAlarm(i >= 3);
+  var L = LEVELS[i]; S.q = L.gen(); S.cells.fill(0);
+  if (L.type === 'drain') fillRowMajor(100 - S.q.P, 1);   // ถังเต็มแล้วถูกดูดหายไป 10%
+  paintAll(true);
+  showRowBtns(false); setAnswerUI('keypad');
+  stopTimer();
+  S.timeLeft = i >= 3 && CFG.TIMER_SEC ? CFG.TIMER_SEC : 0;
+  if (S.timeLeft) S.timer = setInterval(tickTimer, 1000);
+  refreshDisplay(); refreshQuestion(promptOf(L.type, S.q)); refreshStatus(); refreshMsg();
+  say(['ถังแรก! ทุก 100 หน่วย เติมตามร้อยละ', 'เขียนร้อยละเป็นเศษส่วนแล้วคูณ', 'ทำให้อย่างต่ำก่อน คิดง่ายขึ้น', 'ใช้บัญญัติไตรยางศ์ ทีละบรรทัด', 'ไม่มีบรรทัดช่วยแล้ว สู้ ๆ!', 'ถังสุดท้าย! ถูกดูดไปเท่าไร เติมคืนเท่านั้น'][i]);
+}
+// เวลาในด่าน 4–6: หมดเวลาไม่แพ้ เพอร์ซี่ให้คำใบ้และเพิ่มเวลา 30 วินาที
+function stopTimer() { if (S.timer) { clearInterval(S.timer); S.timer = null; } }
+function tickTimer() {
+  if (S.mode !== 'level') { stopTimer(); return; }
+  S.timeLeft--;
+  if (S.timeLeft <= 10 && S.timeLeft > 0) Sound.tone(880, 0.05, 'square', 0.03);
+  if (S.timeLeft <= 0) {
+    S.timeouts++; S.timeLeft = 30;
+    var lv = Math.min(3, S.hints + S.timeouts);
+    showHint(lv); Sound.sweep(600, 300, 0.4, 'triangle', 0.06);
+    setTimeout(function () { if (S.mode === 'level') say(hintOf(lv, LEVELS[S.li].type, S.q) + '\n(เพิ่มเวลาให้ 30 วินาที)'); }, 10);
+  }
+  refreshQuestion();
+}
+
+function onCellClick(e) {}   // EP03 ไม่แตะช่องตาราง (ตาราง = ระดับพลังงานในถัง)
+function cellWorldPos(i) { var v = new THREE.Vector3(); cellEls[i].object3D.getWorldPosition(v); return v; }
+function toggleRow(r) {}
+
+function onKey(k) {
+  if (k === 'ตกลง') return onConfirm();
+  if (S.mode !== 'level' && S.mode !== 'tutorial') return;
+  if (k === 'ลบ') S.input = S.input.slice(0, -1);
+  else if (S.input.length < 4) S.input = (S.input + k).replace(/^0+(?=\d)/, '');
+  Sound.click && Sound.click();
+  refreshDisplay();
+}
+
+function onConfirm() {
+  if (S.mode === 'tutorial') {
+    if (S.input === '') { say('พิมพ์ตัวเลขก่อนนะ แล้วค่อยกด "ตกลง"'); return; }
+    var g0 = +S.input; pourTank(g0, TUT.C, g0 === TUT.P ? 1 : 2);
+    if (g0 === TUT.P) {
+      Sound.good(); burst(new THREE.Vector3(0, 1.15, -2), 0x3CFFA0); say('เยี่ยม! 10% ของ 100 หน่วย = 10 หน่วย พร้อมเติมถังจริงแล้ว'); castCheer();
+      S.mode = 'transition'; setAnswerUI('none');
+      setTimeout(function () { S.cells.fill(0); paintAll(); startLevel(0); }, 1400);
+    } else { Sound.bad(); S.input = ''; refreshDisplay(); say('เติมไป ' + g0 + ' หน่วย ยังไม่ใช่ 10% ของ 100\n10% = 10 ส่วนจาก 100 ส่วน ลองพิมพ์ 10'); }
+    return;
+  }
+  if (S.mode !== 'level') return;
+  if (S.input === '') { say('พิมพ์จำนวนหน่วยก่อนนะ แล้วค่อยกด "ตกลง"'); return; }
+  var L = LEVELS[S.li], given = +S.input;
+  S.attempts++; S.lastAnswer = String(given); S.answers.push(String(given));
+  S.input = ''; refreshDisplay();
+  if (given === S.q.A) return finishLevel(true);
+  var cap = L.type === 'drain' ? S.q.C - S.q.A + given : given;   // ด่านสุดท้าย: เติมคืนจากระดับที่เหลือ
+  pourTank(cap, S.q.C, 2);
+  Sound.bad(); haptic(0.6, 120);
+  if (S.attempts >= CFG.MAX_ATTEMPTS) return finishLevel(false);
+  var w = wrongMsg(given, S.q, L.type), lv = Math.max(S.hints, 1);   // คำใบ้อัตโนมัติหลังตอบผิด ไม่นับเป็นการขอคำใบ้ (เหมือน EP01–02)
+  showHint(lv);
+  if (w) say(w + '\n' + hintOf(lv, L.type, S.q));
+}
+function onChoice(n) {}
+
+function onHint() {
+  if (S.mode !== 'level' && S.mode !== 'tutorial') return;
+  if (S.mode === 'tutorial') { say('ถังนี้จุ 100 หน่วย\n10% คือ 10 ส่วนจาก 100 ส่วน = 10 หน่วย'); return; }
+  S.hints = Math.min(3, S.hints + 1); S.hintLevels.push(S.hints); showHint(S.hints);
+}
+function showHint(level) {
+  var L = LEVELS[S.li];
+  say(hintOf(level, L.type, S.q));
+  if (level < 2) return;
+  // ตารางแสดง P% ของถังเป็นช่องสีชมพู (P ช่องจาก 100) ให้เห็นว่าเติมกี่ส่วนจากทั้งถัง
+  S.cells.fill(0);
+  if (L.type === 'drain') { fillRowMajor(100 - S.q.P, 1); for (var i = 100 - S.q.P; i < 100; i++) S.cells[i] = 2; }
+  else fillRowMajor(S.q.P, 2);
+  paintAll(true);
+}
+
+function finishLevel(correct) {
+  var L = LEVELS[S.li], gain = 0;
+  stopTimer();
+  if (correct) gain = S.hints > 0 ? 10 : (S.attempts === 1 ? 30 : 20);
+  S.exp += gain;
+  S.results[S.li] = { correct: correct, attempts: S.attempts, hints: S.hints, exp: gain };
+  S.mode = 'explain';
+  // แสดงคำตอบในถัง: เต็มตามร้อยละที่สั่ง (ด่านสุดท้าย: เติมคืนจนเต็มถัง)
+  S.cells.fill(0); fillRowMajor(L.type === 'drain' ? 100 : S.q.P, 1); paintAll(true);
+  S.words = S.words || []; S.words[S.li] = true; refreshMsg();   // ถังนี้เติมแล้ว (เรื่องเดินต่อได้แม้ตอบผิด)
+  if (correct) {
+    Sound.good(); haptic(0.7, 100); burst(new THREE.Vector3(0, 1.15, -1.95), 0x3CFFA0); shockwave(0x3CFFA0);
+    say('เติมถังที่ ' + (S.li + 1) + ' สำเร็จ! +' + gain + ' EXP'); castCheer();
+  } else { say('ไม่เป็นไร ดูวิธีคิด แล้วไปเติมถังต่อไป'); castEncourage(); }
+  refreshQuestion((correct ? 'ถูกต้อง! ' : 'เฉลย: ') + explainOf(L.type, S.q));
+  refreshStatus(); setAnswerUI('next'); showRowBtns(false); updatePower();
+  Logger.add({
+    ep: CFG.EP, level: S.li + 1, goal_code: CFG.GOAL_CODE,
+    question: 'type=' + L.type + ';P=' + S.q.P + ';C=' + S.q.C + ';A=' + S.q.A + (S.timeouts ? ';timeouts=' + S.timeouts : ''),
+    answer: S.lastAnswer, correct: correct, attempts: S.attempts, hints_used: S.hints, answers: S.answers.join('|'),
+    time_sec: Math.round((performance.now() - S.t0) / 1000), exp: gain
+  });
+}
+
+function onNext() {
+  if (S.mode !== 'explain') return;
+  if (S.li === 2) {
+    Music.play('m3_break');
+    return playDialog(BREAK, function () { Music.play('m4_puzzle_b'); labAlarm(true); playDialog(ALARM, function () { startLevel(3); }); });
+  }
+  if (S.li < LEVELS.length - 1) return startLevel(S.li + 1);
+  var passed = S.results.filter(function (r) { return r && r.correct; }).length;
+  labAlarm(false);
+  if (passed >= CFG.PASS_LEVELS) decodeDone(function () { playDialog(OUTRO, showResult); });
+  else showResult();
+}
+// เติมครบ: ตารางเรืองแสงไล่จากล่างขึ้นบน เครื่องยนต์ยานเดินเครื่อง
+function decodeDone(then) {
+  S.mode = 'opening'; setAnswerUI('none'); showRowBtns(false); show(UI.btnHint, false); refreshRaycasters();
+  setText(UI.question, 'เติมพลังงานครบ 6 ถัง!\nกำลังเดินเครื่องยาน...', { border: C.mint });
+  S.cells.fill(0); paintAll();
+  var r = 9;
+  var iv = setInterval(function () {
+    for (var c = 0; c < 10; c++) { S.cells[r * 10 + c] = 1; paintCell(r * 10 + c); popCell(r * 10 + c); }
+    Sound.tone(392 + (9 - r) * 70, 0.12, 'triangle', 0.08); haptic(0.25, 25);
+    r--;
+    if (r < 0) {
+      clearInterval(iv);
+      shockwave(hexOf(C.cyan)); setTimeout(function () { shockwave(hexOf(C.pink)); }, 250);
+      Sound.open(); haptic(0.7, 300); flashScreen('#E8FDFF', 0.9);
+      setText(UI.msg, 'ถังพลังงาน ■■■■■■  ·  พลังงานยาน 100%', { border: C.mint });
+      setTimeout(function () { castTo('stage'); then(); }, 1300);
+    }
+  }, 110);
+}
+
+function showResult() {
+  S.mode = 'result';
+  var passed = S.results.filter(function (r) { return r && r.correct; }).length, ok = passed >= CFG.PASS_LEVELS;
+  S.cells.fill(ok ? 1 : 0); paintAll(true);
+  setAnswerUI('none'); showRowBtns(false); labAlarm(false); labSymbol(false);
+  Music.play(ok ? 'm6_result' : 'm3_break');
+  var msg = ok
+    ? 'ผ่าน EP03! (' + passed + '/6 ถัง)\nได้การ์ดเบาะแส 3: "' + CFG.CLUE + '%"\nมาตรวัดสมดุลดาว ' + (S.balance || 0) + '% → ' + Math.max(S.balance || 0, CFG.BALANCE) + '%'
+    : 'ผ่าน ' + passed + '/6 ถัง (ต้องผ่าน ' + CFG.PASS_LEVELS + ' ถัง)\nลองอีกครั้งนะ วิศวกรพลังงาน!';
+  setText(UI.question, msg, { border: ok ? C.mint : C.orange });
+  say(ok ? 'เก่งมาก! เจอกันใน EP04' : 'ฝึกอีกรอบ เดี๋ยวก็ผ่าน!');
+  if (ok) { castCheer(); Sound.good(); burst(new THREE.Vector3(0, 1.15, -1.95), hexOf(C.cyan)); shockwave(hexOf(C.cyan)); setTimeout(function () { shockwave(hexOf(C.pink)); }, 350); }
+  Progress.save(passed, ok);
+  if (ok) countBalanceTo(CFG.BALANCE);
+  Logger.add({ ep: CFG.EP, level: 'END', goal_code: CFG.GOAL_CODE, question: 'passed=' + passed + '/6',
+    answer: ok ? 'CLUE3=' + CFG.CLUE : '', correct: ok, attempts: '', hints_used: '', time_sec: '', exp: S.exp });
+  if (Assess.postPending()) {
+    // ครั้งแรกที่เล่นจบ: ติ๊กภารกิจ → แบบทดสอบหลังเรียน → บรีฟผล แล้วค่อยมีปุ่มเล่นอีกครั้ง
+    UI.btnNext._onClick = function () { Assess.after(function () { showReplay(ok); }); };
+    setText(UI.btnNext, 'ไปต่อ ▶'); show(UI.btnNext, true); syncPad2D(); refreshRaycasters();
+  } else showReplay(ok);
+}
+function showReplay(ok) {
+  S.mode = 'result';
+  UI.btnNext._onClick = function () { setText(UI.question, '', { border: C.cyan }); percyEyeColor(C.cyan); restart(); };
+  setText(UI.btnNext, ok ? 'เล่นอีกครั้ง ↻' : 'ลองอีกครั้ง ↻'); show(UI.btnNext, true); syncPad2D(); refreshRaycasters();
+}
+function countBalanceTo(target) {
+  var iv = setInterval(function () {
+    if ((S.balance || 0) >= target) { clearInterval(iv); return; }
+    S.balance = (S.balance || 0) + 1; refreshStatus(); Sound.tone(660 + S.balance * 60, 0.08, 'triangle', 0.06);
+  }, 260);
+}
+function restart() {
+  Assess.hidePanel(); stopTimer(); labAlarm(false);
+  UI.btnNext._onClick = onNext; setText(UI.btnNext, 'ถัดไป ▶');
+  setText(UI.msg, '', { border: C.pink }); labSymbol(false);
+  S.results = []; S.words = []; S.exp = Progress.baseExp(); S.li = -1; refreshStatus(); refreshMsg(); startLevel(0);
+}
+
+// วนสามแบบ: เปิดทั้งหมด → ปิดเฉพาะเพลง → ปิดเสียงทั้งหมด
+function toggleSound() {
+  if (SQ.sound && SQ.music) SQ.music = false;
+  else if (SQ.sound) SQ.sound = false;
+  else { SQ.sound = true; SQ.music = true; }
+  var label = 'เสียง: ' + (!SQ.sound ? 'ปิด' : SQ.music ? 'เปิด' : 'ปิดเพลง');
+  setText(UI.btnSound, label);
+  $('btnSound2d').textContent = label;
+  if (!SQ.sound) DlgVoice.stop();
+  Music.refresh();
+}
+
+SQ.debug = { S: S, answerOf: answerOf, LEVELS: LEVELS, choicesOf: choicesOf };   // ใช้ในชุดทดสอบอัตโนมัติ
+
+// ---------- เริ่มต้น ----------
+function onSceneReady(fn) { var sc = $('scene'); if (sc.hasLoaded) fn(); else sc.addEventListener('loaded', fn); }
+
+function setupWorld() {
+  var world = $('world'); SQ.world = world;
+  $('scene').setAttribute('background', 'color', C.bg);
+  buildLab(world.object3D); buildSpacePortal(world.object3D);
+  buildStars(); buildUI(world); buildCast(world);
+  buildCinematic(world.object3D); csBuildUI(world); Assess.buildUI(world);
+  paintAll(); setAnswerUI('none'); showRowBtns(false); showDialogUI(false);
+  percyEyeColor(C.cyan);
+  Env.fade = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false, depthWrite: false }));
+  Env.fade.renderOrder = 999; Env.fade.visible = false; $('camera').object3D.add(Env.fade);
+  setText(UI.question, 'ภารกิจกู้จักรวาลร้อยละ\nEP03 ห้องแล็บเติมพลังงาน');
+  setScene('lab');
+}
+
+function readLogin() {
+  var room = $('room').value.trim(), no = $('no').value.trim(), hs = $('hs').value.trim();
+  if (!/^\d{3,4}$/.test(room) || !/^\d{1,2}$/.test(no)) return null;
+  return { sid: room + '-' + ('0' + no).slice(-2), hs: hs ? ('0' + hs).slice(-2) : '' };
+}
+
+function begin(mode, trial) {
+  Sound.init(); Voice.init(); csUnlockAudio(); csPreload(); DlgVoice.preload();
+  if (!trial) {
+    var who = readLogin();
+    if (!who) { toast('ใส่ห้อง (เช่น 501) และเลขที่ (เช่น 01) ก่อนนะ'); return; }
+    S.sid = who.sid; S.hs = who.hs; S.trial = false;
+    try { localStorage.setItem('sq_login', JSON.stringify({ room: $('room').value, no: $('no').value, hs: $('hs').value })); } catch (e) {}
+  } else { S.sid = 'TRIAL'; S.trial = true; }
+  var qsel = $('quality').value;
+  SQ.autoQuality = qsel === 'AUTO';
+  applyQuality(SQ.autoQuality ? pickAutoQuality() : qsel);
+  $('overlay').classList.add('hidden');
+  onSceneReady(function () {
+    if (mode === 'vr') {
+      var p = $('scene').enterVR();
+      if (p && p.catch) p.catch(function () { toast('เข้า VR ไม่สำเร็จ เล่นบนจอแทน'); start2D(); });
+    } else start2D();
+    if (!S.started) {
+      S.started = true; S.exp = Progress.baseExp(); S.balance = S.trial ? 0 : (Progress.load().balance || 0); refreshStatus();
+      playCutscene(function () {
+        Music.play('m8_engine', 3);
+        // บทเปิด → แบบทดสอบก่อนเรียน → บรีฟภารกิจ → ด่านฝึก
+        playDialog(INTRO, function () { Assess.pre(function () { Assess.brief(startTutorial); }); });
+      });   // คัตซีนเปิด → บทเปิดในห้องเครื่องยาน
+      Logger.schedule(2000);
+    }
+  });
+}
+function start2D() {
+  $('hud2d').style.display = 'flex';
+  applyLayout();
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  var rs = document.documentElement.style;
+  rs.setProperty('--bg', C.bg); rs.setProperty('--cyan', C.cyan); rs.setProperty('--pink', C.pink);
+  SQ.quality = pickAutoQuality();
+  try {
+    var saved = JSON.parse(localStorage.getItem('sq_login') || 'null');
+    if (saved) { $('room').value = saved.room || ''; $('no').value = saved.no || ''; $('hs').value = saved.hs || ''; }
+  } catch (e) {}
+  var params = new URLSearchParams(location.search);
+  if (params.get('hs')) $('hs').value = params.get('hs');
+
+  $('btn2D').onclick = function () { begin('2d', false); };
+  $('btnTrial').onclick = function () { begin('2d', true); };
+  $('btnTeacher').onclick = function () { $('teacher').classList.remove('hidden'); };
+  $('btnTeacherClose').onclick = function () { $('teacher').classList.add('hidden'); };
+  $('btnVR').onclick = function () { begin('vr', false); };
+  $('btnQuality2d').onclick = cycleQuality;
+  $('btnSound2d').onclick = toggleSound;
+  $('pad2d').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    Sound.click(); var k = b.dataset.k;
+    if (k === 'hint') onHint();
+    else if (k === 'next') { if (UI.btnNext._onClick) UI.btnNext._onClick(); }
+    else onKey(k);
+  });
+  window.addEventListener('resize', function () { if (S.started && !SQ.inXR) applyLayout(); });
+
+  var note = $('deviceNote');
+  if (navigator.xr && navigator.xr.isSessionSupported) {
+    navigator.xr.isSessionSupported('immersive-vr').then(function (ok) {
+      if (ok) { $('btnVR').style.display = 'block'; note.textContent = 'พบแว่น VR: แนะนำกด "เข้าสู่ VR" แล้วนั่งเล่น'; }
+      else note.textContent = 'อุปกรณ์นี้ไม่รองรับ VR เล่นบนจอได้ครบทุกด่าน';
+    }).catch(function () { note.textContent = 'เล่นบนจอได้ครบทุกด่าน'; });
+  } else note.textContent = 'อุปกรณ์นี้ไม่รองรับ VR เล่นบนจอได้ครบทุกด่าน';
+  if (!CFG.APPS_SCRIPT_URL) note.textContent += ' · ยังไม่ได้ตั้ง URL ส่งคะแนน (คะแนนเก็บในเครื่อง)';
+
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load('600 40px Prompt').then(function () { SQ.fontsReady = true; redrawAllTexts(); if (Room.redraw) Room.redraw(); }).catch(function () {});
+  }
+  onSceneReady(function () {
+    setupWorld();
+    applyQuality(SQ.quality);
+    var sc = $('scene');
+    sc.addEventListener('enter-vr', function () { SQ.inXR = sc.renderer.xr.isPresenting; if (SQ.inXR) { $('hud2d').style.display = 'none'; applyLayout(); } });
+    sc.addEventListener('exit-vr', function () {
+      SQ.inXR = false; applyQuality(SQ.quality); $('pad2d').classList.add('hidden'); applyLayout();
+      if (S.started) { $('overlay').classList.remove('hidden'); $('btnVR').textContent = 'กลับเข้า VR'; $('btn2D').textContent = 'เล่นต่อบนจอนี้'; }
+    });
+  });
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+});
