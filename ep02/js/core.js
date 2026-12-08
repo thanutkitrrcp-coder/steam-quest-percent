@@ -17,10 +17,10 @@ function hexOf(c) { return parseInt(c.replace('#', ''), 16); }
 
 var QUALITY_ORDER = ['LOW', 'MEDIUM', 'HIGH', 'ULTRA'];
 var QP = {
-  LOW:    { pr: 0.75, xr: 0.8, fov: 1,   stars: 180,  particles: 8,  ppm: 340 },
-  MEDIUM: { pr: 1.0,  xr: 1.0, fov: 1,   stars: 420,  particles: 18, ppm: 460 },
-  HIGH:   { pr: 1.5,  xr: 1.2, fov: 0.5, stars: 650,  particles: 24, ppm: 512 },
-  ULTRA:  { pr: 2.0,  xr: 1.4, fov: 0,   stars: 1200, particles: 40, ppm: 640 }
+  LOW:    { pr: 1.0,  xr: 0.8, fov: 1,   stars: 180,  particles: 8,  ppm: 400 },
+  MEDIUM: { pr: 2.0,  xr: 1.0, fov: 1,   stars: 420,  particles: 18, ppm: 560 },
+  HIGH:   { pr: 2.0,  xr: 1.2, fov: 0.5, stars: 650,  particles: 24, ppm: 640 },
+  ULTRA:  { pr: 2.5,  xr: 1.4, fov: 0,   stars: 1200, particles: 40, ppm: 768 }
 };
 var QNAME = { LOW: 'ต่ำ', MEDIUM: 'กลาง', HIGH: 'สูง', ULTRA: 'สูงสุด' };
 

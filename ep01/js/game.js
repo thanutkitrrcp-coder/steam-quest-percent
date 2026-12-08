@@ -255,7 +255,7 @@ function updateAnims(t) {
   Story.power += (Story.powerTarget - Story.power) * Math.min(1, dt * 1.5);
   if (Story.scene === 'room') updateRoom(t, dt, Story.power); else updatePlanet(t, dt);
   if (percy) {
-    percy.object3D.position.y = 0.72 + Math.sin(t * 1.8) * 0.025; percy.object3D.rotation.y = Math.sin(t * 0.7) * 0.25;
+    percy.object3D.position.y = 0.88 + Math.sin(t * 1.8) * 0.025; percy.object3D.rotation.y = Math.sin(t * 0.7) * 0.25;
     if (percy.arms && percy.arms.length === 2) { percy.arms[0].rotation.z = -0.5 + Math.sin(t * 3) * 0.15; percy.arms[1].rotation.z = 0.5 + Math.sin(t * 3 + 1) * 0.35; }
   }
   if (UI.zero) {
@@ -392,7 +392,7 @@ var Cast = { list: [], where: 'stage', speaker: '' };
 var CAST_HEIGHT = 1.32;   // ความสูงที่เห็นในฉาก (เมตร) เกมสเกลโมเดลให้สูงเท่านี้เสมอ ไม่ว่าโมเดลจะสร้างมาขนาดใด
 var CAST_POS = {
   stage: { lyra: [-1.12, -1.5], kai: [1.12, -1.5] },   // ยืนขนาบตาราง 100 ช่อง (กล่องบทพูดอยู่ใต้ตาราง)
-  side:  { lyra: [-2.2, -1.2], kai: [2.2, -1.2] }      // ถอยไปยืนเชียร์ด้านข้างตอนเล่นด่าน
+  side:  { lyra: [-3.1, -2.3], kai: [3.1, -2.3] }   // ตอนเล่นด่าน ถอยออกไปยืนเชียร์ด้านข้างนอกแผง ไม่บังข้อความ
 };
 var CHEER = ['เยี่ยม!', 'เก่งมาก!', 'สุดยอด!', 'ถูกแล้ว!'], CHEER2 = ['ไปต่อเลย!', 'แม่นมาก!', 'เยส!', 'เท่สุด ๆ!'];
 function buildCast(world) {
@@ -640,7 +640,8 @@ function applyLayout() {
   if (UI.left) { UI.left.object3D.visible = side; UI.right.object3D.visible = side; }
   if (UI.dialog && S.mode === 'dialog') { show(UI.dialog, SQ.inXR); show(UI.dialogNext, SQ.inXR); subtitleDom(true); refreshRaycasters(); }   // สลับเข้า/ออกแว่นระหว่างบทพูด
   if (!SQ.inXR) {
-    $('camera').setAttribute('position', '0 1.2 ' + (portrait ? 1.75 : 0.65));
+    var phoneLand = !portrait && window.innerHeight < 560;   // มือถือแนวนอน: กล้องเข้าใกล้ ตัวหนังสือบนแผงใหญ่ขึ้น
+    $('camera').setAttribute('position', '0 ' + (phoneLand ? 1.3 : 1.2) + ' ' + (portrait ? 1.75 : phoneLand ? -0.15 : 0.65));
     // แนวตั้ง: ก้มมุมกล้องลงเล็กน้อย ให้ประตูอยู่ครึ่งบนของจอ ไม่ถูกแป้นด้านล่างบัง (ยกเว้นตอนคัตซีน มองตรง)
     // คัตซีน: ล็อกกล้องให้มองหน้าตรง เพราะฉากหลังคัตซีนอยู่ด้านหน้าเท่านั้น หันไปทางอื่นจะเห็นแต่ความมืด
     var lc = $('camera').components['look-controls'], cine = !!(window.CS && CS.active);

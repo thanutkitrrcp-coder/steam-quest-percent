@@ -227,7 +227,7 @@ function updateEnv(t, dt) {
 var percy = null, percyEyes = [];
 function buildPercy(parent) {
   percyEyes = [];
-  percy = ent(parent, { position: '0 0.72 0.04', scale: '1.18 1.18 1.18' });
+  percy = ent(parent, { position: '0 0.88 -0.08', scale: '1.18 1.18 1.18' });
   var o = percy.object3D;
 
   // Matcap เปลือกขาวแบบมีคราบฝุ่น/รอยเก่าบาง ๆ ให้เข้ากับเนื้อเรื่องในห้องเก็บของ
