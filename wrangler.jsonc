@@ -1,0 +1,6 @@
+{
+  // Cloudflare Workers (static assets): เสิร์ฟไฟล์ทั้ง repo เป็นเว็บนิ่ง ไม่มีโค้ดฝั่งเซิร์ฟเวอร์
+  "name": "steam-quest-percent",
+  "compatibility_date": "2025-09-01",
+  "assets": { "directory": "./" }
+}
