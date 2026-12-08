@@ -1,0 +1,143 @@
+/*
+  Permissions-Policy: xr-spatial-tracking=(self)
+  X-Content-Type-Options: nosniff
+
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/ep01/
+  Cache-Control: no-cache
+
+/ep01
+  Cache-Control: no-cache
+
+/ep01/index.html
+  Cache-Control: no-cache
+
+/ep01/sw.js
+  Cache-Control: no-cache
+
+/ep01/js/core.js
+  Cache-Control: no-cache
+
+/ep01/js/ui-style.js
+  Cache-Control: no-cache
+
+/ep01/js/scene-common.js
+  Cache-Control: no-cache
+
+/ep01/js/scene-room.js
+  Cache-Control: no-cache
+
+/ep01/js/scene-planet.js
+  Cache-Control: no-cache
+
+/ep01/js/scene-cinematic.js
+  Cache-Control: no-cache
+
+/ep01/js/cutscene.js
+  Cache-Control: no-cache
+
+/ep01/js/audio.js
+  Cache-Control: no-cache
+
+/ep01/js/assess.js
+  Cache-Control: no-cache
+
+/ep01/assets/music/*
+  Cache-Control: public, max-age=604800
+
+/ep01/assets/voice/*
+  Cache-Control: no-cache
+
+/ep01/js/characters.js
+  Cache-Control: no-cache
+
+/ep01/js/logger.js
+  Cache-Control: no-cache
+
+/ep01/js/game.js
+  Cache-Control: no-cache
+
+/ep01/js/config.js
+  Cache-Control: no-cache
+
+/ep01/js/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/ep01/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/ep01/icons/*
+  Cache-Control: public, max-age=604800
+
+/ep01/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache
+
+/ep02/
+  Cache-Control: no-cache
+
+/ep02
+  Cache-Control: no-cache
+
+/ep02/index.html
+  Cache-Control: no-cache
+
+/ep02/sw.js
+  Cache-Control: no-cache
+
+/ep02/js/core.js
+  Cache-Control: no-cache
+
+/ep02/js/ui-style.js
+  Cache-Control: no-cache
+
+/ep02/js/scene-common.js
+  Cache-Control: no-cache
+
+/ep02/js/scene-lab.js
+  Cache-Control: no-cache
+
+/ep02/js/cutscene.js
+  Cache-Control: no-cache
+
+/ep02/js/audio.js
+  Cache-Control: no-cache
+
+/ep02/js/assess.js
+  Cache-Control: no-cache
+
+/ep02/assets/music/*
+  Cache-Control: public, max-age=604800
+
+/ep02/assets/voice/*
+  Cache-Control: no-cache
+
+/ep02/js/characters.js
+  Cache-Control: no-cache
+
+/ep02/js/logger.js
+  Cache-Control: no-cache
+
+/ep02/js/game.js
+  Cache-Control: no-cache
+
+/ep02/js/config.js
+  Cache-Control: no-cache
+
+/ep02/js/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/ep02/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/ep02/icons/*
+  Cache-Control: public, max-age=604800
+
+/ep02/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache

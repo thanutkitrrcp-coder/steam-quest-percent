@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STEAM QUEST: ภารกิจกู้จักรวาลร้อยละ</title>
+<link rel="icon" href="ep01/icons/icon-192.png">
+<style>
+  :root { --bg:#0b1026; --card:#141b3d; --line:#2a3570; --text:#eef2ff; --muted:#9aa6d6; --cyan:#4fe3ff; --gold:#ffd166; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; font-family:"Sarabun","Noto Sans Thai",system-ui,sans-serif; color:var(--text);
+         background:radial-gradient(ellipse at 50% -10%, #263a8a 0%, var(--bg) 60%) fixed; }
+  header { text-align:center; padding:48px 20px 24px; }
+  .tag { display:inline-block; font-size:14px; letter-spacing:.08em; color:var(--cyan); border:1px solid var(--cyan);
+         border-radius:999px; padding:4px 14px; margin-bottom:14px; }
+  h1 { margin:0; font-size:clamp(28px,6vw,46px); line-height:1.25; }
+  h1 span { color:var(--gold); }
+  header p { color:var(--muted); font-size:18px; margin:12px 0 0; }
+  main { max-width:980px; margin:0 auto; padding:12px 20px 48px; display:grid; gap:16px;
+         grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); }
+  .ep { display:flex; flex-direction:column; gap:8px; background:var(--card); border:1px solid var(--line);
+        border-radius:18px; padding:22px; text-decoration:none; color:inherit; transition:transform .15s,border-color .15s; }
+  a.ep:hover, a.ep:focus-visible { transform:translateY(-3px); border-color:var(--cyan); outline:none; }
+  .num { font-size:14px; color:var(--cyan); font-weight:700; letter-spacing:.06em; }
+  .name { font-size:22px; font-weight:700; }
+  .go { margin-top:auto; padding-top:10px; font-weight:700; color:var(--gold); font-size:18px; }
+  .ep.soon { opacity:.45; }
+  .ep.soon .go { color:var(--muted); }
+  footer { text-align:center; color:var(--muted); font-size:14px; padding:0 20px 32px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="tag">คณิตศาสตร์ ป.5 · หน่วยที่ 5 ร้อยละ</div>
+  <h1>STEAM QUEST<br><span>ภารกิจกู้จักรวาลร้อยละ</span></h1>
+  <p>เลือกตอนที่ครูบอก แล้วกดเข้าเล่นได้เลย</p>
+</header>
+<main>
+  <a class="ep" href="ep01/"><div class="num">ตอนที่ 1</div><div class="name">ประตูมิติร้อยช่อง</div><div class="go">เข้าเล่น →</div></a>
+  <a class="ep" href="ep02/"><div class="num">ตอนที่ 2</div><div class="name">ถอดรหัสลับพลังร้อยละ</div><div class="go">เข้าเล่น →</div></a>
+  <div class="ep soon"><div class="num">ตอนที่ 3</div><div class="name">เร็ว ๆ นี้</div><div class="go">กำลังสร้าง</div></div>
+  <div class="ep soon"><div class="num">ตอนที่ 4</div><div class="name">เร็ว ๆ นี้</div><div class="go">กำลังสร้าง</div></div>
+  <div class="ep soon"><div class="num">ตอนที่ 5</div><div class="name">เร็ว ๆ นี้</div><div class="go">กำลังสร้าง</div></div>
+  <div class="ep soon"><div class="num">ตอนที่ 6</div><div class="name">เร็ว ๆ นี้</div><div class="go">กำลังสร้าง</div></div>
+  <div class="ep soon"><div class="num">ตอนที่ 7</div><div class="name">เร็ว ๆ นี้</div><div class="go">กำลังสร้าง</div></div>
+  <div class="ep soon"><div class="num">ตอนที่ 8</div><div class="name">เร็ว ๆ นี้</div><div class="go">กำลังสร้าง</div></div>
+</main>
+<footer>ใช้ได้ทั้งแว่น VR, แท็บเล็ต และคอมพิวเตอร์</footer>
+</body>
+</html>
