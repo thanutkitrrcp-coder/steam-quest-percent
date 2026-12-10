@@ -188,9 +188,9 @@ function buildRoom(o) {
       c.fillRect(Math.random() * w, Math.random() * h, 18 + Math.random() * 55, 4);
     }
     c.fillStyle = 'rgba(248,248,236,0.94)'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = '600 44px ' + FONT; c.fillText('ร้อยละ = ส่วนร้อย', w / 2, 74);
-    c.font = '500 36px ' + FONT; c.fillText('35% = 35/100', w / 2, 146);
-    c.fillStyle = '#8CF4FF'; c.font = '500 32px ' + FONT; c.fillText('25% = 25 ใน 100', w / 2, 208);
+    c.font = '600 44px ' + FONT; c.fillText('ร้อยละ คือ ส่วนร้อย', w / 2, 74);
+    c.font = '500 36px ' + FONT; drawRich(c, '35% = [[35/100]]', w / 2, 142, 'center');
+    c.fillStyle = '#8CF4FF'; c.font = '500 32px ' + FONT; c.fillText('25% คือ 25 ส่วน ใน 100 ส่วน', w / 2, 210);
     c.fillStyle = 'rgba(255,205,220,0.88)'; c.font = '400 24px ' + FONT; c.fillText('ทบทวน ป.5 · บทที่ 5', w / 2, 266);
   };
   var boardTex = canvasTex('plBoard20', 512, 300, drawBoard);
@@ -260,7 +260,7 @@ function buildRoom(o) {
     G.add(Room.dust);
   }
 
-  var digits = ['35%', '25%', '1/100', '50%', '75%', '10%'];
+  var digits = ['35%', '25%', '[[1/100]]', '50%', '75%', '10%'];
   var numAtlas = canvasTex('rmNumAtlas20', 256, 256, function (c) {
     c.clearRect(0, 0, 256, 256);
     c.fillStyle = '#8CF8FF'; c.font = '600 32px ' + FONT;
@@ -268,7 +268,7 @@ function buildRoom(o) {
     c.shadowColor = '#00E5FF'; c.shadowBlur = 8;
     for (var i = 0; i < 6; i++) {
       var col = i % 2, row = Math.floor(i / 2);
-      c.fillText(digits[i], col * 128 + 64, row * 85 + 42);
+      drawRich(c, digits[i], col * 128 + 64, row * 85 + 42, 'center');
     }
   });
   var fPos = [], fUv = [], fIdx = [];

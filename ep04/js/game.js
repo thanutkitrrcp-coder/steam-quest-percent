@@ -46,7 +46,7 @@ AFRAME.registerComponent('sq-text', {
     var fs = d.size * ppm, pad = W * (isBtn ? 0.08 : 0.07), lines, lh;
     for (var i = 0; i < 6; i++) {
       ctx.font = d.weight + ' ' + Math.round(fs) + 'px ' + FONT;
-      lines = wrapLines(ctx, d.text, W - pad * 2); lh = fs * 1.32;
+      lines = wrapLines(ctx, d.text, W - pad * 2); lh = fs * (hasFrac(d.text) ? 1.9 : 1.32);
       if (d.lead) lines = [d.lead].concat(lines);
       if (lines.length * lh <= H * 0.84) break;
       fs *= 0.86;
@@ -58,16 +58,16 @@ AFRAME.registerComponent('sq-text', {
       var sx = d.align === 'left' ? pad : d.align === 'right' ? W - pad : W / 2, sy = H / 2 - (lines.length - 1) * lh / 2;
       ctx.lineJoin = 'round'; ctx.lineWidth = fs * 0.2; ctx.strokeStyle = 'rgba(0,0,0,0.92)';
       ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = fs * 0.25;
-      lines.forEach(function (ln, k) { ctx.strokeText(ln, sx, sy + k * lh); });
+      lines.forEach(function (ln, k) { drawRich(ctx, ln, sx, sy + k * lh, d.align, true); });
       ctx.shadowBlur = 0;
       if (d.lead) { ctx.fillStyle = d.leadColor; ctx.fillText(lines[0], sx, sy); ctx.fillStyle = d.color; lines = lines.slice(1); sy += lh;
-        lines.forEach(function (ln, k) { ctx.fillText(ln, sx, sy + k * lh); }); this.tex.needsUpdate = true; return; }
+        lines.forEach(function (ln, k) { drawRich(ctx, ln, sx, sy + k * lh, d.align); }); this.tex.needsUpdate = true; return; }
     } else if (d.glow) { ctx.shadowColor = d.color; ctx.shadowBlur = fs * 0.5; }
     else if (QUALITY_ORDER.indexOf(SQ.quality) >= 1) { ctx.shadowColor = rgba(accent, 0.45); ctx.shadowBlur = fs * 0.16; }
     var x = d.align === 'left' ? pad : d.align === 'right' ? W - pad : W / 2;
     var y0 = H / 2 - (lines.length - 1) * lh / 2;
     var base = ctx.fillStyle;
-    lines.forEach(function (ln, k) { ctx.fillStyle = (d.lead && k === 0) ? d.leadColor : base; ctx.fillText(ln, x, y0 + k * lh); });
+    lines.forEach(function (ln, k) { ctx.fillStyle = (d.lead && k === 0) ? d.leadColor : base; drawRich(ctx, ln, x, y0 + k * lh, d.align); });
     ctx.shadowBlur = 0;
     this.tex.needsUpdate = true;
   },
@@ -370,7 +370,7 @@ var INTRO = [
   ['ไค', 'ง่าย! บินมาแล้ว 100 ก็ 100% เราถึงแล้ว!'],
   ['ไลรา', 'ไม่ใช่นะไค 100% แปลว่าบินครบทั้งเส้นทาง แต่เส้นทางยาวตั้ง 400'],
   ['เพอร์ซี่', 'ถูกต้อง! จะบอกว่าเป็นกี่เปอร์เซ็นต์ ต้องเทียบส่วนที่มี กับทั้งหมดเสมอ'],
-  ['เพอร์ซี่', 'ทำทั้งหมดให้เป็น 100: 400 ÷ 4 = 100 · 100 ÷ 4 = 25'],
+  ['เพอร์ซี่', 'ทำทั้งหมดให้เป็น 100 โดยหารทั้งตัวเศษและตัวส่วนด้วย 4\n[[100/400]] = [[100 ÷ 4/400 ÷ 4]] = [[25/100]] = 25%'],
   ['ไค', 'อ๋อ... เราบินมาแค่ 25% ยังอีกไกลเลย!'],
   ['ไลรา', 'งั้นมาช่วยกันรายงานระบบนำร่องให้ถูก ยานจะได้ไปถึงตะวันออก'],
   ['เพอร์ซี่', 'ผู้พิทักษ์ร้อยละ ก่อนออกเดินทาง ขอเช็กพลังสมองหน่อยนะ!']
@@ -578,30 +578,31 @@ var ITEM = { scale: ['แผงโซลาร์', 'แผง', 'เสีย�
   rule3: ['เกราะยาน', 'หน่วย', 'เสียหาย'], rule3b: ['หุ่นยนต์ลูกเรือ', 'ตัว', 'ทำงานอยู่'], remain: ['ถังเชื้อเพลิง', 'หน่วย', 'เหลือ'] };
 function promptOf(type, q) {
   var it = ITEM[type], A = q.A, C = q.C;
-  if (type === 'remain') return it[0] + ' จุ ' + C + ' ' + it[1] + ' · ใช้ไป ' + q.U + ' ' + it[1] + '\nเหลืออยู่กี่เปอร์เซ็นต์ของถัง?';
-  var head = it[0] + ' ' + C + ' ' + it[1] + ' · ' + it[2] + ' ' + A + ' ' + it[1] + '\n';
-  if (type === 'scale') return head + 'ทำ ' + C + ' ให้เป็น 100 → ' + it[2] + 'กี่เปอร์เซ็นต์?';
-  if (type === 'frac') return head + A + '/' + C + ' = ?/100 → ' + it[2] + 'กี่เปอร์เซ็นต์?';
-  if (type === 'simp') return head + it[2] + 'กี่เปอร์เซ็นต์? (ทำเศษส่วนอย่างต่ำก่อนได้)';
-  if (type === 'rule3') return head + C + ' → ' + A + ' · 100 → ? (บัญญัติไตรยางศ์)';
+  if (type === 'remain') return it[0] + ' จุ ' + C + ' ' + it[1] + ' ใช้ไป ' + q.U + ' ' + it[1] + '\nเหลืออยู่กี่เปอร์เซ็นต์ของถัง?';
+  var head = it[0] + ' ทั้งหมด ' + C + ' ' + it[1] + ' ' + it[2] + ' ' + A + ' ' + it[1] + '\n';
+  if (type === 'scale') return head + 'ทำทั้งหมด ' + C + ' ให้เป็น 100 แล้ว' + it[2] + 'กี่เปอร์เซ็นต์?';
+  if (type === 'frac') return head + '[[' + A + '/' + C + ']] = [[?/100]] ' + it[2] + 'กี่เปอร์เซ็นต์?';
+  if (type === 'simp') return head + it[2] + 'กี่เปอร์เซ็นต์? (ทำเป็นเศษส่วนอย่างต่ำก่อนได้)';
+  if (type === 'rule3') return head + 'ถ้าทั้งหมด 100 ' + it[1] + ' จะ' + it[2] + 'กี่' + it[1] + '? (บัญญัติไตรยางศ์)';
   return head + it[2] + 'กี่เปอร์เซ็นต์? ใช้บัญญัติไตรยางศ์';
 }
 function lowestAC(a, c) { var g = gcd(a, c); return [a / g, c / g]; }
+function fr(a, b) { return '[[' + a + '/' + b + ']]'; }
 function explainOf(type, q) {
   var A = q.A, C = q.C, P = fmtN(q.P);
-  if (type === 'scale') { var k = 100 / C; return C + ' × ' + k + ' = 100 · ' + A + ' × ' + k + ' = ' + P + '\n' + A + ' จาก ' + C + ' = ' + P + '/100 = ' + P + '%'; }
-  if (type === 'simp') { var f = lowestAC(A, C); return A + '/' + C + ' = ' + f[0] + '/' + f[1] + ' = ' + P + '/100\nตอบ ' + P + '%'; }
-  if (type === 'rule3' || type === 'rule3b') return 'ทั้งหมด ' + C + ' → ' + A + ' · ทั้งหมด 1 → ' + A + '/' + C + '\nทั้งหมด 100 → ' + A + '/' + C + ' × 100 = ' + P + ' · ตอบ ' + P + '%';
-  if (type === 'remain') return 'ขั้น 1: เหลือ ' + C + ' − ' + q.U + ' = ' + A + ' หน่วย\nขั้น 2: ' + A + '/' + C + ' × 100 = ' + P + ' · ตอบ ' + P + '%';
-  return A + '/' + C + ' × 100 = (' + A + ' × 100) ÷ ' + C + ' = ' + P + '\nตอบ ' + P + '%';
+  if (type === 'scale') { var k = 100 / C; return 'คูณทั้งตัวเศษและตัวส่วนด้วย ' + k + '\n' + fr(A, C) + ' = ' + fr(A + ' × ' + k, C + ' × ' + k) + ' = ' + fr(P, 100) + ' = ' + P + '%'; }
+  if (type === 'simp') { var f = lowestAC(A, C), m = 100 / f[1]; return fr(A, C) + ' = ' + fr(f[0], f[1]) + ' = ' + fr(f[0] + ' × ' + m, f[1] + ' × ' + m) + ' = ' + fr(P, 100) + ' = ' + P + '%'; }
+  if (type === 'rule3' || type === 'rule3b') return 'ทั้งหมด ' + C + ' มี ' + A + '\nถ้าทั้งหมด 1 จะมี ' + fr(A, C) + '\nถ้าทั้งหมด 100 จะมี ' + fr(A, C) + ' × 100 = ' + P + ' ตอบ ' + P + '%';
+  if (type === 'remain') return 'ขั้นที่ 1: เหลือ ' + C + ' − ' + q.U + ' = ' + A + '\nขั้นที่ 2: ' + fr(A, C) + ' × 100 = ' + P + ' ตอบ ' + P + '%';
+  return fr(A, C) + ' × 100 = ' + fr(A + ' × 100', C) + ' = ' + P + ' ตอบ ' + P + '%';
 }
 function hintOf(level, type, q) {
   var A = q.A, C = q.C;
-  if (type === 'scale') { var k = 100 / C; return ['ทั้งหมด ' + C + ' ต้องคูณเท่าไรจึงเป็น 100?', C + ' × ' + k + ' = 100\nส่วน ' + A + ' ก็ต้องคูณ ' + k + ' ด้วย', A + ' × ' + k + ' = ?'][level - 1]; }
-  if (type === 'frac') return ['เขียนเป็นเศษส่วน: ' + A + '/' + C, A + '/' + C + ' = ?/100', '(' + A + ' × 100) ÷ ' + C + ' = ?'][level - 1];
-  if (type === 'simp') { var f = lowestAC(A, C); return [A + '/' + C + ' ทำให้อย่างต่ำได้', A + '/' + C + ' = ' + f[0] + '/' + f[1], f[0] + '/' + f[1] + ' = ?/100'][level - 1]; }
-  if (type === 'remain') return ['ขั้น 1: เหลือกี่หน่วย? ' + C + ' − ' + q.U, 'เหลือ ' + A + ' หน่วย จาก ' + C + ' หน่วย', A + '/' + C + ' × 100 = ?'][level - 1];
-  return ['ทั้งหมด ' + C + ' → ' + A, 'ทั้งหมด 1 → ' + A + '/' + C, 'ทั้งหมด 100 → ' + A + '/' + C + ' × 100 = ?'][level - 1];
+  if (type === 'scale') { var k = 100 / C; return ['ทั้งหมด ' + C + ' ต้องคูณด้วยเท่าใดจึงเป็น 100?', C + ' × ' + k + ' = 100\nตัวเศษ ' + A + ' ก็ต้องคูณด้วย ' + k + ' เช่นกัน', fr(A, C) + ' = ' + fr(A + ' × ' + k, C + ' × ' + k) + ' = ' + fr('?', 100)][level - 1]; }
+  if (type === 'frac') return ['เขียนเป็นเศษส่วน: ' + fr(A, C), fr(A, C) + ' = ' + fr('?', 100), fr(A, C) + ' × 100 = ?'][level - 1];
+  if (type === 'simp') { var f = lowestAC(A, C); return [fr(A, C) + ' ทำเป็นเศษส่วนอย่างต่ำได้', fr(A, C) + ' = ' + fr(f[0], f[1]), fr(f[0], f[1]) + ' = ' + fr('?', 100)][level - 1]; }
+  if (type === 'remain') return ['ขั้นที่ 1: เหลือกี่หน่วย? ' + C + ' − ' + q.U + ' = ?', 'เหลือ ' + A + ' หน่วย จากทั้งหมด ' + C + ' หน่วย', fr(A, C) + ' × 100 = ?'][level - 1];
+  return ['ทั้งหมด ' + C + ' มี ' + A, 'ถ้าทั้งหมด 1 จะมี ' + fr(A, C), 'ถ้าทั้งหมด 100 จะมี ' + fr(A, C) + ' × 100 = ?'][level - 1];
 }
 // คำตอบผิดแบบที่พบบ่อย → เพอร์ซี่ชี้ให้เห็นทันที
 function wrongMsg(g, q, type) {
@@ -610,7 +611,7 @@ function wrongMsg(g, q, type) {
   if (g === q.A) return 'นั่นคือจำนวนที่มี ยังไม่ได้เทียบกับ 100 นะ';
   if (g === 100 - q.P) return 'นั่นคืออีกส่วนหนึ่ง ลองอ่านโจทย์อีกครั้ง';
   if (g === q.C - q.A) return 'ไม่ได้นำมาลบกันนะ ต้องเทียบกับทั้งหมด';
-  if (q.A && g === Math.round(q.C / q.A)) return 'กลับด้านแล้ว ต้องเอาส่วน ÷ ทั้งหมด';
+  if (q.A && g === Math.round(q.C / q.A)) return 'กลับด้านแล้ว ต้องเอาส่วนที่มี ÷ ทั้งหมด';
   if (g > 100) return 'เกิน 100% แล้ว ส่วนหนึ่งต้องไม่เกินทั้งหมด';
   if (g === q.P * 10 || g * 10 === q.P) return 'หลักผิดไป ลองตรวจการคูณ 100';
   return '';
@@ -649,7 +650,7 @@ function refreshStatus() {
   for (var i = 0; i < 10; i++) bar += i < seg || (i === 0 && bal > 0) ? '■' : '□';
   setText(UI.status, 'ผู้พิทักษ์ ' + (S.trial ? '(ทดลอง)' : S.sid) + '\nเลเวล ' + lvl + ' · EXP ' + S.exp + ' · ผ่าน ' + passed + '/6\nสมดุลดาว ' + bar + ' ' + bal + '%');
 }
-function say(text) { setText(UI.bubble, 'เพอร์ซี่: ' + text); var e = $('percy2d'); if (e) e.textContent = 'เพอร์ซี่: ' + text.replace(/\n/g, ' '); }
+function say(text) { setText(UI.bubble, 'เพอร์ซี่: ' + text); var e = $('percy2d'); if (e) e.innerHTML = fracHTML('เพอร์ซี่: ' + text.replace(/\n/g, ' ')); }
 
 function setAnswerUI(mode) {
   UI.keys.forEach(function (k, i) { show(k, mode === 'keypad' || (mode === 'confirm' && i === 11)); });
@@ -698,7 +699,7 @@ function subtitleDom(on, who, color, text) {
   if (who !== undefined) {
     var w = box.querySelector('.who'); w.textContent = who || ''; w.style.display = who ? '' : 'none';
     box.style.setProperty('--who', color || '#00E5FF');
-    box.querySelector('span').textContent = text || '';
+    box.querySelector('span').innerHTML = fracHTML(text || '');
   }
   box.classList.toggle('on', !!on && !SQ.inXR);
   box.classList.toggle('dlg', !!on && S.mode === 'dialog');   // ระหว่างบทพูด แตะซับเพื่อไปต่อได้
@@ -821,7 +822,7 @@ function onChoice(n) {}
 
 function onHint() {
   if (S.mode !== 'level' && S.mode !== 'tutorial') return;
-  if (S.mode === 'tutorial') { say('เส้นทางทั้งหมด 100 อยู่แล้ว\n30 จาก 100 = 30%'); return; }
+  if (S.mode === 'tutorial') { say('เส้นทางทั้งหมด 100 อยู่แล้ว\n30 จาก 100 = [[30/100]] = 30%'); return; }
   S.hints = Math.min(3, S.hints + 1); S.hintLevels.push(S.hints); showHint(S.hints);
 }
 function showHint(level) {

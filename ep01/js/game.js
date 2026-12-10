@@ -46,7 +46,7 @@ AFRAME.registerComponent('sq-text', {
     var fs = d.size * ppm, pad = W * (isBtn ? 0.08 : 0.07), lines, lh;
     for (var i = 0; i < 6; i++) {
       ctx.font = d.weight + ' ' + Math.round(fs) + 'px ' + FONT;
-      lines = wrapLines(ctx, d.text, W - pad * 2); lh = fs * 1.32;
+      lines = wrapLines(ctx, d.text, W - pad * 2); lh = fs * (hasFrac(d.text) ? 1.9 : 1.32);
       if (d.lead) lines = [d.lead].concat(lines);
       if (lines.length * lh <= H * 0.84) break;
       fs *= 0.86;
@@ -58,16 +58,16 @@ AFRAME.registerComponent('sq-text', {
       var sx = d.align === 'left' ? pad : d.align === 'right' ? W - pad : W / 2, sy = H / 2 - (lines.length - 1) * lh / 2;
       ctx.lineJoin = 'round'; ctx.lineWidth = fs * 0.2; ctx.strokeStyle = 'rgba(0,0,0,0.92)';
       ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = fs * 0.25;
-      lines.forEach(function (ln, k) { ctx.strokeText(ln, sx, sy + k * lh); });
+      lines.forEach(function (ln, k) { drawRich(ctx, ln, sx, sy + k * lh, d.align, true); });
       ctx.shadowBlur = 0;
       if (d.lead) { ctx.fillStyle = d.leadColor; ctx.fillText(lines[0], sx, sy); ctx.fillStyle = d.color; lines = lines.slice(1); sy += lh;
-        lines.forEach(function (ln, k) { ctx.fillText(ln, sx, sy + k * lh); }); this.tex.needsUpdate = true; return; }
+        lines.forEach(function (ln, k) { drawRich(ctx, ln, sx, sy + k * lh, d.align); }); this.tex.needsUpdate = true; return; }
     } else if (d.glow) { ctx.shadowColor = d.color; ctx.shadowBlur = fs * 0.5; }
     else if (QUALITY_ORDER.indexOf(SQ.quality) >= 1) { ctx.shadowColor = rgba(accent, 0.45); ctx.shadowBlur = fs * 0.16; }
     var x = d.align === 'left' ? pad : d.align === 'right' ? W - pad : W / 2;
     var y0 = H / 2 - (lines.length - 1) * lh / 2;
     var base = ctx.fillStyle;
-    lines.forEach(function (ln, k) { ctx.fillStyle = (d.lead && k === 0) ? d.leadColor : base; ctx.fillText(ln, x, y0 + k * lh); });
+    lines.forEach(function (ln, k) { ctx.fillStyle = (d.lead && k === 0) ? d.leadColor : base; drawRich(ctx, ln, x, y0 + k * lh, d.align); });
     ctx.shadowBlur = 0;
     this.tex.needsUpdate = true;
   },
@@ -578,25 +578,25 @@ function explainOf(type, q) {
   var a = answerOf(q, type);
   if (type === 'read') return 'ติดไฟ ' + q.N + ' ช่องจาก 100 ช่อง จึงเป็น ' + q.N + '%';
   if (type === 'light') return 'ร้อยละ ' + q.N + ' คือ ' + q.N + ' ช่องจาก 100 ช่อง\n(' + Math.floor(q.N / 10) + ' แถวเต็ม กับอีก ' + (q.N % 10) + ' ช่อง)';
-  if (type === 'complement') return 'ไม่ติดไฟ 100 − ' + q.N + ' = ' + a + ' ช่อง จึงเป็น ' + a + '%';
-  if (type === 'two') return 'ช่องว่าง 100 − ' + q.a + ' − ' + q.b + ' = ' + a + ' ช่อง จึงเป็น ' + a + '%';
+  if (type === 'complement') return 'ช่องที่ไม่ติดไฟ: 100 − ' + q.N + ' = ' + a + ' ช่อง\nจึงคิดเป็น ' + a + '%';
+  if (type === 'two') return 'ช่องว่าง: 100 − ' + q.a + ' − ' + q.b + ' = ' + a + ' ช่อง\nจึงคิดเป็น ' + a + '%';
   return '1 ช่องจาก 100 ช่อง คือ 1%';
 }
 function hintOf(level, type, q) {
   if (level === 1) return 'ประตูนี้มีทั้งหมด 100 ช่องนะ';
-  if (level === 2) return '1 แถว = 10 ช่อง = 10%\nลองนับทีละแถวดู';
-  if (type === 'read') return Math.floor(q.N / 10) + ' แถวเต็ม = ' + Math.floor(q.N / 10) * 10 + ' ช่อง\nแล้วนับช่องที่เหลือ';
+  if (level === 2) return '1 แถวมี 10 ช่อง คิดเป็น 10%\nลองนับทีละแถวดู';
+  if (type === 'read') return Math.floor(q.N / 10) + ' แถวเต็ม มี ' + Math.floor(q.N / 10) * 10 + ' ช่อง\nแล้วนับช่องที่เหลือ';
   if (type === 'light') return Math.floor(q.N / 10) + ' แถวเต็ม กับอีก ' + (q.N % 10) + ' ช่อง';
-  if (type === 'complement') return 'คิดแบบนี้: 100 − ช่องที่ติดไฟ = ?';
+  if (type === 'complement') return 'คิดแบบนี้: 100 − (จำนวนช่องที่ติดไฟ) = ?';
   if (type === 'two') return '100 − ' + q.a + ' − ' + q.b + ' = ?';
   return S.phase === 1 ? 'มองหาช่องสีเข้มเพียงช่องเดียว' : '1 ช่องจาก 100 ช่อง เขียนเป็นร้อยละได้อย่างไร?';
 }
 
 function counterLine() {
   var type = S.mode === 'tutorial' ? 'tutorial' : LEVELS[S.li] && LEVELS[S.li].type;
-  if (type === 'light' || type === 'tutorial') { var n = litCount(); return 'ติดไฟ ' + n + ' จาก 100 = ' + n + '%'; }
-  if (S.mode === 'explain' && S.q) { var a = answerOf(S.q, LEVELS[S.li].type); return a + ' จาก 100 = ' + a + '%'; }
-  return '? จาก 100 = ?%';
+  if (type === 'light' || type === 'tutorial') { var n = litCount(); return 'ติดไฟ ' + n + ' ช่อง จาก 100 ช่อง คิดเป็น ' + n + '%'; }
+  if (S.mode === 'explain' && S.q) { var a = answerOf(S.q, LEVELS[S.li].type); return a + ' ช่อง จาก 100 ช่อง คิดเป็น ' + a + '%'; }
+  return '? ช่อง จาก 100 ช่อง คิดเป็น ?%';
 }
 function refreshQuestion(text) {
   S.qText = text || S.qText;
@@ -610,7 +610,7 @@ function refreshStatus() {
   for (var i = 0; i < 10; i++) bar += i < seg || (i === 0 && bal > 0) ? '■' : '□';
   setText(UI.status, 'ผู้พิทักษ์ ' + (S.trial ? '(ทดลอง)' : S.sid) + '\nเลเวล ' + lvl + ' · EXP ' + S.exp + ' · ผ่าน ' + passed + '/6\nสมดุลดาว ' + bar + ' ' + bal + '%');
 }
-function say(text) { setText(UI.bubble, 'เพอร์ซี่: ' + text); var e = $('percy2d'); if (e) e.textContent = 'เพอร์ซี่: ' + text.replace(/\n/g, ' '); }
+function say(text) { setText(UI.bubble, 'เพอร์ซี่: ' + text); var e = $('percy2d'); if (e) e.innerHTML = fracHTML('เพอร์ซี่: ' + text.replace(/\n/g, ' ')); }
 
 function setAnswerUI(mode) {
   UI.keys.forEach(function (k, i) { show(k, mode === 'keypad' || (mode === 'confirm' && i === 11)); });
@@ -658,7 +658,7 @@ function subtitleDom(on, who, color, text) {
   if (who !== undefined) {
     var w = box.querySelector('.who'); w.textContent = who || ''; w.style.display = who ? '' : 'none';
     box.style.setProperty('--who', color || '#00E5FF');
-    box.querySelector('span').textContent = text || '';
+    box.querySelector('span').innerHTML = fracHTML(text || '');
   }
   box.classList.toggle('on', !!on && !SQ.inXR);
   box.classList.toggle('dlg', !!on && S.mode === 'dialog');   // ระหว่างบทพูด แตะซับเพื่อไปต่อได้

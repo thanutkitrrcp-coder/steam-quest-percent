@@ -46,7 +46,7 @@ AFRAME.registerComponent('sq-text', {
     var fs = d.size * ppm, pad = W * (isBtn ? 0.08 : 0.07), lines, lh;
     for (var i = 0; i < 6; i++) {
       ctx.font = d.weight + ' ' + Math.round(fs) + 'px ' + FONT;
-      lines = wrapLines(ctx, d.text, W - pad * 2); lh = fs * 1.32;
+      lines = wrapLines(ctx, d.text, W - pad * 2); lh = fs * (hasFrac(d.text) ? 1.9 : 1.32);
       if (d.lead) lines = [d.lead].concat(lines);
       if (lines.length * lh <= H * 0.84) break;
       fs *= 0.86;
@@ -58,16 +58,16 @@ AFRAME.registerComponent('sq-text', {
       var sx = d.align === 'left' ? pad : d.align === 'right' ? W - pad : W / 2, sy = H / 2 - (lines.length - 1) * lh / 2;
       ctx.lineJoin = 'round'; ctx.lineWidth = fs * 0.2; ctx.strokeStyle = 'rgba(0,0,0,0.92)';
       ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = fs * 0.25;
-      lines.forEach(function (ln, k) { ctx.strokeText(ln, sx, sy + k * lh); });
+      lines.forEach(function (ln, k) { drawRich(ctx, ln, sx, sy + k * lh, d.align, true); });
       ctx.shadowBlur = 0;
       if (d.lead) { ctx.fillStyle = d.leadColor; ctx.fillText(lines[0], sx, sy); ctx.fillStyle = d.color; lines = lines.slice(1); sy += lh;
-        lines.forEach(function (ln, k) { ctx.fillText(ln, sx, sy + k * lh); }); this.tex.needsUpdate = true; return; }
+        lines.forEach(function (ln, k) { drawRich(ctx, ln, sx, sy + k * lh, d.align); }); this.tex.needsUpdate = true; return; }
     } else if (d.glow) { ctx.shadowColor = d.color; ctx.shadowBlur = fs * 0.5; }
     else if (QUALITY_ORDER.indexOf(SQ.quality) >= 1) { ctx.shadowColor = rgba(accent, 0.45); ctx.shadowBlur = fs * 0.16; }
     var x = d.align === 'left' ? pad : d.align === 'right' ? W - pad : W / 2;
     var y0 = H / 2 - (lines.length - 1) * lh / 2;
     var base = ctx.fillStyle;
-    lines.forEach(function (ln, k) { ctx.fillStyle = (d.lead && k === 0) ? d.leadColor : base; ctx.fillText(ln, x, y0 + k * lh); });
+    lines.forEach(function (ln, k) { ctx.fillStyle = (d.lead && k === 0) ? d.leadColor : base; drawRich(ctx, ln, x, y0 + k * lh, d.align); });
     ctx.shadowBlur = 0;
     this.tex.needsUpdate = true;
   },
@@ -578,27 +578,28 @@ function promptOf(type, q) {
   var head = 'ถังจุ ' + q.C + ' หน่วย ';
   if (type === 'drain') return head + 'ถูกดูดไป ' + q.P + '%\nต้องเติมคืนกี่หน่วย?';
   head += 'เติม ' + q.P + '% ของถัง\n';
-  if (type === 'mean') return head + 'ทุก 100 หน่วย เติม ' + q.P + ' หน่วย · ต้องเติมกี่หน่วย?';
-  if (type === 'frac') return head + q.P + '/100 × ' + q.C + ' = ? หน่วย';
-  if (type === 'simp') return head + 'ต้องเติมกี่หน่วย? (ทำเศษส่วนอย่างต่ำก่อนได้)';
-  if (type === 'rule3') return head + '100 หน่วย → ' + q.P + ' หน่วย · ' + q.C + ' หน่วย → ? หน่วย';
+  if (type === 'mean') return head + 'ทุก 100 หน่วย เติม ' + q.P + ' หน่วย ต้องเติมกี่หน่วย?';
+  if (type === 'frac') return head + fr(q.P, 100) + ' × ' + q.C + ' = ? หน่วย';
+  if (type === 'simp') return head + 'ต้องเติมกี่หน่วย? (ทำเป็นเศษส่วนอย่างต่ำก่อนได้)';
+  if (type === 'rule3') return head + 'ถ้า 100 หน่วย เติม ' + q.P + ' หน่วย ถัง ' + q.C + ' หน่วย จะเติมกี่หน่วย?';
   return head + 'ใช้บัญญัติไตรยางศ์ หาว่าต้องเติมกี่หน่วย';
 }
+function fr(a, b) { return '[[' + a + '/' + b + ']]'; }
 function lowest(p) { var g = gcd(p, 100); return [p / g, 100 / g]; }
 function explainOf(type, q) {
   var P = q.P, C = q.C, A = fmtN(q.A);
-  if (type === 'mean') { var k = C / 100; return C + ' หน่วย = 100 หน่วย ' + k + ' ชุด · ชุดละ ' + P + ' หน่วย\n' + P + ' × ' + k + ' = ' + A + ' หน่วย'; }
-  if (type === 'simp') { var f = lowest(P); return P + '/100 = ' + f[0] + '/' + f[1] + '\n' + f[0] + '/' + f[1] + ' × ' + C + ' = ' + A + ' หน่วย'; }
-  if (type === 'rule3' || type === 'rule3b') return '100 หน่วย → ' + P + ' · 1 หน่วย → ' + P + '/100\n' + C + ' หน่วย → ' + P + '/100 × ' + C + ' = ' + A + ' หน่วย';
-  return P + '% ของ ' + C + ' = ' + P + '/100 × ' + C + ' = ' + A + ' หน่วย';
+  if (type === 'mean') { var k = C / 100; return 'ถัง ' + C + ' หน่วย มี 100 หน่วยอยู่ ' + k + ' ชุด ชุดละ ' + P + ' หน่วย\n' + P + ' × ' + k + ' = ' + A + ' ตอบ ' + A + ' หน่วย'; }
+  if (type === 'simp') { var f = lowest(P); return P + '% ของ ' + C + ' = ' + fr(P, 100) + ' × ' + C + ' = ' + fr(f[0], f[1]) + ' × ' + C + ' = ' + A + '\nตอบ ' + A + ' หน่วย'; }
+  if (type === 'rule3' || type === 'rule3b') return 'ทุก 100 หน่วย เติม ' + P + ' หน่วย\nถ้า 1 หน่วย จะเติม ' + fr(P, 100) + ' หน่วย\nถ้า ' + C + ' หน่วย จะเติม ' + fr(P, 100) + ' × ' + C + ' = ' + A + ' หน่วย';
+  return P + '% ของ ' + C + ' = ' + fr(P, 100) + ' × ' + C + ' = ' + A + '\nตอบ ' + A + ' หน่วย';
 }
 function hintOf(level, type, q) {
   var P = q.P, C = q.C;
-  if (type === 'mean') return ['ถัง ' + C + ' หน่วย มี 100 หน่วยกี่ชุด?', C + ' = 100 หน่วย ' + (C / 100) + ' ชุด\nแต่ละชุดเติม ' + P + ' หน่วย', P + ' × ' + (C / 100) + ' = ?'][level - 1];
-  if (type === 'frac') return [P + '% เขียนเป็นเศษส่วนได้ ' + P + '/100', P + '/100 × ' + C + ' = ?', '(' + P + ' × ' + C + ') ÷ 100 = ?'][level - 1];
-  if (type === 'simp') { var f = lowest(P); return [P + '% = ' + P + '/100 ทำให้อย่างต่ำได้', P + '/100 = ' + f[0] + '/' + f[1], f[0] + '/' + f[1] + ' × ' + C + ' = ?'][level - 1]; }
-  if (type === 'drain') return ['ถูกดูดไป ' + P + '% = ' + P + '/100 ของถัง', P + '/100 × ' + C + ' = ?', 'หรือ ' + C + ' ÷ 10 = ?'][level - 1];
-  return ['100 หน่วย → เติม ' + P + ' หน่วย', '1 หน่วย → เติม ' + P + '/100 หน่วย', C + ' หน่วย → ' + P + '/100 × ' + C + ' = ?'][level - 1];
+  if (type === 'mean') return ['ถัง ' + C + ' หน่วย มี 100 หน่วยกี่ชุด?', C + ' ÷ 100 = ' + (C / 100) + ' ชุด\nแต่ละชุดเติม ' + P + ' หน่วย', P + ' × ' + (C / 100) + ' = ?'][level - 1];
+  if (type === 'frac') return [P + '% เขียนเป็นเศษส่วนได้ ' + fr(P, 100), fr(P, 100) + ' × ' + C + ' = ?', fr(P + ' × ' + C, 100) + ' = ?'][level - 1];
+  if (type === 'simp') { var f = lowest(P); return [P + '% = ' + fr(P, 100) + ' ทำเป็นเศษส่วนอย่างต่ำได้', fr(P, 100) + ' = ' + fr(f[0], f[1]), fr(f[0], f[1]) + ' × ' + C + ' = ?'][level - 1]; }
+  if (type === 'drain') return ['ถูกดูดไป ' + P + '% คือ ' + fr(P, 100) + ' ของถัง', fr(P, 100) + ' × ' + C + ' = ?', 'หรือ ' + C + ' ÷ 10 = ?'][level - 1];
+  return ['ทุก 100 หน่วย เติม ' + P + ' หน่วย', 'ถ้า 1 หน่วย จะเติม ' + fr(P, 100) + ' หน่วย', 'ถ้า ' + C + ' หน่วย จะเติม ' + fr(P, 100) + ' × ' + C + ' = ?'][level - 1];
 }
 // คำตอบผิดแบบที่พบบ่อย → เพอร์ซี่ชี้ให้เห็นทันที
 function wrongMsg(g, q, type) {
@@ -644,7 +645,7 @@ function refreshStatus() {
   for (var i = 0; i < 10; i++) bar += i < seg || (i === 0 && bal > 0) ? '■' : '□';
   setText(UI.status, 'ผู้พิทักษ์ ' + (S.trial ? '(ทดลอง)' : S.sid) + '\nเลเวล ' + lvl + ' · EXP ' + S.exp + ' · ผ่าน ' + passed + '/6\nสมดุลดาว ' + bar + ' ' + bal + '%');
 }
-function say(text) { setText(UI.bubble, 'เพอร์ซี่: ' + text); var e = $('percy2d'); if (e) e.textContent = 'เพอร์ซี่: ' + text.replace(/\n/g, ' '); }
+function say(text) { setText(UI.bubble, 'เพอร์ซี่: ' + text); var e = $('percy2d'); if (e) e.innerHTML = fracHTML('เพอร์ซี่: ' + text.replace(/\n/g, ' ')); }
 
 function setAnswerUI(mode) {
   UI.keys.forEach(function (k, i) { show(k, mode === 'keypad' || (mode === 'confirm' && i === 11)); });
@@ -693,7 +694,7 @@ function subtitleDom(on, who, color, text) {
   if (who !== undefined) {
     var w = box.querySelector('.who'); w.textContent = who || ''; w.style.display = who ? '' : 'none';
     box.style.setProperty('--who', color || '#00E5FF');
-    box.querySelector('span').textContent = text || '';
+    box.querySelector('span').innerHTML = fracHTML(text || '');
   }
   box.classList.toggle('on', !!on && !SQ.inXR);
   box.classList.toggle('dlg', !!on && S.mode === 'dialog');   // ระหว่างบทพูด แตะซับเพื่อไปต่อได้
@@ -742,7 +743,7 @@ function startTutorial() {
   S.mode = 'tutorial'; S.input = ''; S.cells.fill(0); paintAll(); castTo('side');
   S.words = []; refreshMsg(); show(UI.msg, true);
   showRowBtns(false); setAnswerUI('keypad'); refreshDisplay();
-  refreshQuestion('ถังจุ 100 หน่วย เติม 10% ของถัง\nถังนี้ 1 ช่อง = 1 หน่วย · พิมพ์ 10 แล้วกด "ตกลง"');
+  refreshQuestion('ถังจุ 100 หน่วย เติม 10% ของถัง\nถังนี้ 1 ช่องคือ 1 หน่วย พิมพ์ 10 แล้วกด "ตกลง"');
   say(SQ.inXR ? 'ชี้ที่แป้นตัวเลขแล้วกดไกปืน พิมพ์จำนวนหน่วย' : 'แตะแป้นตัวเลข พิมพ์จำนวนหน่วยที่จะเติม');
 }
 function startLevel(i) {
@@ -793,7 +794,7 @@ function onConfirm() {
     if (S.input === '') { say('พิมพ์ตัวเลขก่อนนะ แล้วค่อยกด "ตกลง"'); return; }
     var g0 = +S.input; pourTank(g0, TUT.C, g0 === TUT.P ? 1 : 2);
     if (g0 === TUT.P) {
-      Sound.good(); burst(new THREE.Vector3(0, 1.15, -2), 0x3CFFA0); say('เยี่ยม! 10% ของ 100 หน่วย = 10 หน่วย พร้อมเติมถังจริงแล้ว'); castCheer();
+      Sound.good(); burst(new THREE.Vector3(0, 1.15, -2), 0x3CFFA0); say('เยี่ยม! 10% ของ 100 หน่วย คือ 10 หน่วย พร้อมเติมถังจริงแล้ว'); castCheer();
       S.mode = 'transition'; setAnswerUI('none');
       setTimeout(function () { S.cells.fill(0); paintAll(); startLevel(0); }, 1400);
     } else { Sound.bad(); S.input = ''; refreshDisplay(); say('เติมไป ' + g0 + ' หน่วย ยังไม่ใช่ 10% ของ 100\n10% = 10 ส่วนจาก 100 ส่วน ลองพิมพ์ 10'); }

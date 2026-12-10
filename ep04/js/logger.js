@@ -28,6 +28,7 @@ var Logger = {
   write: function (q) { try { localStorage.setItem(this.KEY, JSON.stringify(q)); } catch (e) {} },
   add: function (ev) {
     if (S.trial) return;
+    Object.keys(ev).forEach(function (k) { if (typeof ev[k] === 'string') ev[k] = fracPlain(ev[k]); });   // [[a/b]] → a/b ในชีต
     var now = new Date();
     var full = Object.assign({
       event_id: S.sid + '_' + ev.ep + '_L' + ev.level + '_' + now.getTime() + '_' + Math.random().toString(36).slice(2, 6),

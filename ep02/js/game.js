@@ -46,7 +46,7 @@ AFRAME.registerComponent('sq-text', {
     var fs = d.size * ppm, pad = W * (isBtn ? 0.08 : 0.07), lines, lh;
     for (var i = 0; i < 6; i++) {
       ctx.font = d.weight + ' ' + Math.round(fs) + 'px ' + FONT;
-      lines = wrapLines(ctx, d.text, W - pad * 2); lh = fs * 1.32;
+      lines = wrapLines(ctx, d.text, W - pad * 2); lh = fs * (hasFrac(d.text) ? 1.9 : 1.32);
       if (d.lead) lines = [d.lead].concat(lines);
       if (lines.length * lh <= H * 0.84) break;
       fs *= 0.86;
@@ -58,16 +58,16 @@ AFRAME.registerComponent('sq-text', {
       var sx = d.align === 'left' ? pad : d.align === 'right' ? W - pad : W / 2, sy = H / 2 - (lines.length - 1) * lh / 2;
       ctx.lineJoin = 'round'; ctx.lineWidth = fs * 0.2; ctx.strokeStyle = 'rgba(0,0,0,0.92)';
       ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = fs * 0.25;
-      lines.forEach(function (ln, k) { ctx.strokeText(ln, sx, sy + k * lh); });
+      lines.forEach(function (ln, k) { drawRich(ctx, ln, sx, sy + k * lh, d.align, true); });
       ctx.shadowBlur = 0;
       if (d.lead) { ctx.fillStyle = d.leadColor; ctx.fillText(lines[0], sx, sy); ctx.fillStyle = d.color; lines = lines.slice(1); sy += lh;
-        lines.forEach(function (ln, k) { ctx.fillText(ln, sx, sy + k * lh); }); this.tex.needsUpdate = true; return; }
+        lines.forEach(function (ln, k) { drawRich(ctx, ln, sx, sy + k * lh, d.align); }); this.tex.needsUpdate = true; return; }
     } else if (d.glow) { ctx.shadowColor = d.color; ctx.shadowBlur = fs * 0.5; }
     else if (QUALITY_ORDER.indexOf(SQ.quality) >= 1) { ctx.shadowColor = rgba(accent, 0.45); ctx.shadowBlur = fs * 0.16; }
     var x = d.align === 'left' ? pad : d.align === 'right' ? W - pad : W / 2;
     var y0 = H / 2 - (lines.length - 1) * lh / 2;
     var base = ctx.fillStyle;
-    lines.forEach(function (ln, k) { ctx.fillStyle = (d.lead && k === 0) ? d.leadColor : base; ctx.fillText(ln, x, y0 + k * lh); });
+    lines.forEach(function (ln, k) { ctx.fillStyle = (d.lead && k === 0) ? d.leadColor : base; drawRich(ctx, ln, x, y0 + k * lh, d.align); });
     ctx.shadowBlur = 0;
     this.tex.needsUpdate = true;
   },
@@ -366,7 +366,7 @@ function buildUI(world) {
 // บทตรงกับไฟล์เสียง assets/voice/dlg (intro/break/alarm/outro) — ถ้าแก้บท ต้องสร้างไฟล์เสียงบรรทัดนั้นใหม่ด้วย
 var INTRO = [
   ['ไลรา', 'ที่นี่... ห้องทำงานของพ่อ ฉันจำโต๊ะตัวนี้ได้'],
-  ['ไค', 'ดูผนังนั่นสิ! มีตัวเลขเรืองแสงเต็มเลย 3/4... 0.4...'],
+  ['ไค', 'ดูผนังนั่นสิ! มีตัวเลขเรืองแสงเต็มเลย [[3/4]]... 0.4...'],
   ['ไลรา', 'ลายมือนี้... ลายมือพ่อแน่ ๆ'],
   ['เพอร์ซี่', 'สแกนแล้ว! นี่คือข้อความลับ แต่เครื่องอ่านของแล็บอ่านได้แค่ร้อยละ'],
   ['ไค', 'งั้นก็แค่เปลี่ยนเศษส่วนกับทศนิยมให้เป็นร้อยละ ง่ายจะตาย!'],
@@ -377,7 +377,7 @@ var INTRO = [
 ];
 var BREAK = [
   ['เพอร์ซี่', 'พักก่อน! ถอดแว่นแล้วคุยกับครูและเพื่อน\nคำถาม: ทำไม 0.4 จึงเท่ากับ 40% ไม่ใช่ 4%?'],
-  ['เพอร์ซี่', 'คำถาม: 3/4 เปลี่ยนเป็นร้อยละได้กี่วิธี?\nเมื่อครูบอกให้ไปต่อ แตะ "ถัดไป"']
+  ['เพอร์ซี่', 'คำถาม: [[3/4]] เปลี่ยนเป็นร้อยละได้กี่วิธี?\nเมื่อครูบอกให้ไปต่อ แตะ "ถัดไป"']
 ];
 var ALARM = [
   ['เพอร์ซี่', 'เตือนภัย! ระบบป้องกันแล็บตื่นแล้ว ประตูห้องลับกำลังจะล็อก!', 'alarm'],
@@ -540,12 +540,12 @@ function finishTouch() {
 // ---------- ด่าน ----------
 // ทุกด่านสุ่มจากชุดตัวเลข (เล่นซ้ำได้โจทย์ใหม่) · ตัวเลขไม่ซ้ำกับแบบทดสอบก่อน/หลังเรียนและใบงาน
 var LEVELS = [
-  { type: 'f100', diff: 'ง่าย', gen: function () { var N = pick([9, 4, 7, 8, 3]); return { N: N, code: N + '/100' }; } },
-  { type: 'frac', diff: 'ง่าย', gen: function () { var f = pick([[3, 4], [2, 5], [9, 25], [7, 20], [1, 2], [3, 10]]); return { n: f[0], d: f[1], N: f[0] * 100 / f[1], code: f[0] + '/' + f[1] }; } },
+  { type: 'f100', diff: 'ง่าย', gen: function () { var N = pick([9, 4, 7, 8, 3]); return { N: N, code: '[[' + N + '/100]]' }; } },
+  { type: 'frac', diff: 'ง่าย', gen: function () { var f = pick([[3, 4], [2, 5], [9, 25], [7, 20], [1, 2], [3, 10]]); return { n: f[0], d: f[1], N: f[0] * 100 / f[1], code: '[[' + f[0] + '/' + f[1] + ']]' }; } },
   { type: 'dec', diff: 'กลาง', gen: function () { var v = pick([0.4, 0.6, 0.25, 0.05, 0.8]); return { v: v, N: Math.round(v * 100), code: fmtN(v) }; } },
   { type: 'pfrac', diff: 'กลาง', gen: function () { var N = pick([60, 25, 80, 20]); return { N: N, code: N + '%' }; } },
   { type: 'pdec', diff: 'ยาก', gen: function () { var N = pick([8, 5, 30, 12]); return { N: N, code: N + '%' }; } },
-  { type: 'triple', diff: 'ยาก', gen: function () { var f = pick([[9, 20], [13, 20], [6, 25], [17, 20]]); return { n: f[0], d: f[1], N: f[0] * 100 / f[1], code: f[0] + '/' + f[1] }; } }
+  { type: 'triple', diff: 'ยาก', gen: function () { var f = pick([[9, 20], [13, 20], [6, 25], [17, 20]]); return { n: f[0], d: f[1], N: f[0] * 100 / f[1], code: '[[' + f[0] + '/' + f[1] + ']]' }; } }
 ];
 function pick(a) { return a[randInt(0, a.length - 1)]; }
 function fmtN(x) { return String(+(+x).toFixed(6)); }
@@ -556,7 +556,7 @@ function choicesOf(type, q) {
   var N = q.N;
   if (type === 'f100') return { opts: [N + '%', N * 10 + '%', '0.' + N + '%', (100 - N) + '%'] };
   if (type === 'dec') return { opts: [fmtN(N) + '%', fmtN(q.v * 10) + '%', fmtN(q.v) + '%', fmtN(q.v * 1000) + '%'] };
-  if (type === 'pfrac') { var g = gcd(N, 100); return { opts: [(N / g) + '/' + (100 / g), N + '/100', N + '/10', '1/' + N], near: 1 }; }
+  if (type === 'pfrac') { var g = gcd(N, 100); return { opts: ['[[' + (N / g) + '/' + (100 / g) + ']]', '[[' + N + '/100]]', '[[' + N + '/10]]', '[[1/' + N + ']]'], near: 1 }; }
   if (type === 'pdec') return { opts: [fmtN(N / 100), fmtN(N / 10), fmtN(N / 1000), String(N)] };
   if (type === 'triple') {
     var pair = function (p) { return fmtN(p / 100) + ' และ ' + fmtN(p) + '%'; };
@@ -593,30 +593,31 @@ function promptOf(type, q) {
   if (type === 'pdec') return 'รหัส ' + q.code + '\nเขียนเป็นทศนิยมได้เท่าใด?';
   return 'รหัส ' + q.code + '\nทศนิยมและร้อยละคู่ใด เท่ากับ ' + q.code + '?';
 }
+function fr(a, b) { return '[[' + a + '/' + b + ']]'; }
 function explainOf(type, q) {
   var N = q.N;
-  if (type === 'f100') return q.code + ' คือ ' + N + ' ส่วนจาก 100 ส่วน = ' + N + '%';
-  if (type === 'frac') { var k = 100 / q.d; return 'แบ่ง 100 ช่องเป็น ' + q.d + ' ส่วน ส่วนละ ' + k + ' ช่อง\n' + q.code + ' = ' + q.n + ' × ' + k + ' = ' + N + ' ช่อง = ' + N + '%'; }
-  if (type === 'dec') return q.code + ' = ' + q.v.toFixed(2) + ' = ' + N + '/100 = ' + N + '%';
-  if (type === 'pfrac') { var g = gcd(N, 100); return N + '% = ' + N + '/100 = ' + (N / g) + '/' + (100 / g) + ' (หารทั้งเศษและส่วนด้วย ' + g + ')'; }
-  if (type === 'pdec') return N + '% = ' + N + '/100 = ' + fmtN(N / 100);
+  if (type === 'f100') return q.code + ' คือ ' + N + ' ส่วนจาก 100 ส่วน\nจึงเท่ากับ ' + N + '%';
+  if (type === 'frac') { var k = 100 / q.d; return 'แบ่ง 100 ช่องเป็น ' + q.d + ' ส่วน ส่วนละ ' + k + ' ช่อง\n' + q.code + ' = ' + fr(q.n + ' × ' + k, q.d + ' × ' + k) + ' = ' + fr(N, 100) + ' = ' + N + '%'; }
+  if (type === 'dec') return q.code + ' = ' + q.v.toFixed(2) + ' = ' + fr(N, 100) + ' = ' + N + '%';
+  if (type === 'pfrac') { var g = gcd(N, 100); return N + '% = ' + fr(N, 100) + ' = ' + fr(N + ' ÷ ' + g, '100 ÷ ' + g) + ' = ' + fr(N / g, 100 / g); }
+  if (type === 'pdec') return N + '% = ' + fr(N, 100) + ' = ' + fmtN(N / 100);
   var m = 100 / q.d;
-  return q.code + ' = ' + (q.n * m) + '/100 (คูณด้วย ' + m + ') = ' + fmtN(N / 100) + ' = ' + N + '%';
+  return q.code + ' = ' + fr(q.n + ' × ' + m, q.d + ' × ' + m) + ' = ' + fr(N, 100) + ' = ' + fmtN(N / 100) + ' = ' + N + '%';
 }
 function hintOf(level, type, q) {
   var N = q.N;
-  if (type === 'f100') return ['ตัวส่วนเป็น 100 แล้ว อ่านง่ายมาก', 'ร้อยละคือจำนวนส่วน จาก 100 ส่วน\nดูช่องที่ติดไฟบนตาราง', q.code + ' = ' + N + ' ส่วนจาก 100 ส่วน'][level - 1];
-  if (type === 'frac') return ['ตัวส่วนคือ ' + q.d + '\nแบ่ง 100 ช่องเป็น ' + q.d + ' ส่วนเท่ากัน', 'ส่วนละ 100 ÷ ' + q.d + ' = ' + (100 / q.d) + ' ช่อง', q.n + ' ส่วน = ' + q.n + ' × ' + (100 / q.d) + ' = ' + N + ' ช่อง'][level - 1];
-  if (type === 'dec') return ['ทศนิยม 2 ตำแหน่ง คือส่วนร้อย', 'เติม 0 ให้ครบ 2 ตำแหน่ง: ' + q.v.toFixed(2) + '\nดูช่องที่ติดไฟบนตาราง', q.v.toFixed(2) + ' = ' + N + '/100'][level - 1];
-  if (type === 'pfrac') return [N + '% = ' + N + '/100', 'หาจำนวนที่หารทั้ง ' + N + ' และ 100 ลงตัว', 'หารทั้งเศษและส่วนด้วย ' + gcd(N, 100)][level - 1];
-  if (type === 'pdec') return [N + '% = ' + N + '/100', 'ส่วนร้อย = ทศนิยม 2 ตำแหน่งหลังจุด', N < 10 ? 'น้อยกว่า 10 ส่วนร้อย\nหลังจุดต้องมี 0 ก่อน' : 'ทั้งสองหลักของ ' + N + ' อยู่หลังจุด'][level - 1];
-  return ['ทำตัวส่วนให้เป็น 100 ก่อน', '100 ÷ ' + q.d + ' = ' + (100 / q.d) + '\nคูณทั้งเศษและส่วนด้วย ' + (100 / q.d), q.code + ' = ' + N + '/100'][level - 1];
+  if (type === 'f100') return ['ตัวส่วนเป็น 100 แล้ว อ่านง่ายมาก', 'ร้อยละคือจำนวนส่วน จาก 100 ส่วน\nดูช่องที่ติดไฟบนตาราง', q.code + ' คือ ' + N + ' ส่วนจาก 100 ส่วน'][level - 1];
+  if (type === 'frac') return ['ตัวส่วนคือ ' + q.d + '\nแบ่ง 100 ช่องเป็น ' + q.d + ' ส่วนเท่ากัน', 'ส่วนละ 100 ÷ ' + q.d + ' = ' + (100 / q.d) + ' ช่อง', q.n + ' ส่วน มี ' + q.n + ' × ' + (100 / q.d) + ' = ' + N + ' ช่อง'][level - 1];
+  if (type === 'dec') return ['ทศนิยม 2 ตำแหน่ง คือส่วนร้อย', 'เติม 0 ให้ครบ 2 ตำแหน่ง: ' + q.v.toFixed(2) + '\nดูช่องที่ติดไฟบนตาราง', q.v.toFixed(2) + ' = ' + fr(N, 100)][level - 1];
+  if (type === 'pfrac') return [N + '% = ' + fr(N, 100), 'หาจำนวนที่หารทั้ง ' + N + ' และ 100 ลงตัว', 'หารทั้งตัวเศษและตัวส่วนด้วย ' + gcd(N, 100)][level - 1];
+  if (type === 'pdec') return [N + '% = ' + fr(N, 100), 'ส่วนร้อย คือทศนิยม 2 ตำแหน่งหลังจุด', N < 10 ? 'น้อยกว่า 10 ส่วนร้อย\nหลังจุดต้องมี 0 ก่อน' : 'ทั้งสองหลักของ ' + N + ' อยู่หลังจุด'][level - 1];
+  return ['ทำตัวส่วนให้เป็น 100 ก่อน', '100 ÷ ' + q.d + ' = ' + (100 / q.d) + '\nคูณทั้งตัวเศษและตัวส่วนด้วย ' + (100 / q.d), q.code + ' = ' + fr(N, 100)][level - 1];
 }
 
 function counterLine() {
   var type = S.mode === 'tutorial' ? 'tutorial' : LEVELS[S.li] && LEVELS[S.li].type;
   var tm = S.timeLeft > 0 && S.mode === 'level' ? '  ·  ⏱ ' + Math.floor(S.timeLeft / 60) + ':' + ('0' + (S.timeLeft % 60)).slice(-2) : '';
-  if (type === 'frac' || type === 'tutorial') { var n = litCount(); return 'ติดไฟ ' + n + ' จาก 100 = ' + n + '%' + tm; }
+  if (type === 'frac' || type === 'tutorial') { var n = litCount(); return 'ติดไฟ ' + n + ' ช่อง จาก 100 ช่อง คิดเป็น [[' + n + '/100]] = ' + n + '%' + tm; }
   if (S.mode === 'explain') return '';
   return 'เลือกคำตอบจากคริสตัลใต้ตาราง' + tm;
 }
@@ -638,7 +639,7 @@ function refreshStatus() {
   for (var i = 0; i < 10; i++) bar += i < seg || (i === 0 && bal > 0) ? '■' : '□';
   setText(UI.status, 'ผู้พิทักษ์ ' + (S.trial ? '(ทดลอง)' : S.sid) + '\nเลเวล ' + lvl + ' · EXP ' + S.exp + ' · ผ่าน ' + passed + '/6\nสมดุลดาว ' + bar + ' ' + bal + '%');
 }
-function say(text) { setText(UI.bubble, 'เพอร์ซี่: ' + text); var e = $('percy2d'); if (e) e.textContent = 'เพอร์ซี่: ' + text.replace(/\n/g, ' '); }
+function say(text) { setText(UI.bubble, 'เพอร์ซี่: ' + text); var e = $('percy2d'); if (e) e.innerHTML = fracHTML('เพอร์ซี่: ' + text.replace(/\n/g, ' ')); }
 
 function setAnswerUI(mode) {
   UI.keys.forEach(function (k, i) { show(k, mode === 'keypad' || (mode === 'confirm' && i === 11)); });
@@ -687,7 +688,7 @@ function subtitleDom(on, who, color, text) {
   if (who !== undefined) {
     var w = box.querySelector('.who'); w.textContent = who || ''; w.style.display = who ? '' : 'none';
     box.style.setProperty('--who', color || '#00E5FF');
-    box.querySelector('span').textContent = text || '';
+    box.querySelector('span').innerHTML = fracHTML(text || '');
   }
   box.classList.toggle('on', !!on && !SQ.inXR);
   box.classList.toggle('dlg', !!on && S.mode === 'dialog');   // ระหว่างบทพูด แตะซับเพื่อไปต่อได้
@@ -735,7 +736,7 @@ function startTutorial() {
   S.mode = 'tutorial'; S.cells.fill(0); paintAll(); castTo('side');
   S.words = []; refreshMsg(); show(UI.msg, true);
   showRowBtns(true); setAnswerUI('confirm');
-  refreshQuestion('รหัส ' + TUT_N + '/100 คือ ' + TUT_N + ' ส่วนจาก 100 ส่วน\nจุดไฟ ' + TUT_N + ' ช่อง แล้วกด "ตกลง" (แตะ "แถว" = 10 ช่อง)');
+  refreshQuestion('รหัส [[' + TUT_N + '/100]] คือ ' + TUT_N + ' ส่วนจาก 100 ส่วน\nจุดไฟ ' + TUT_N + ' ช่อง แล้วกด "ตกลง" (แตะ "แถว" เปิดทีละ 10 ช่อง)');
   say(SQ.inXR ? 'ชี้แล้วกดไกปืนเพื่อแตะช่อง หรือแตะ "แถว" เปิดทีละ 10 ช่อง' : 'แตะ/คลิกช่องคริสตัล หรือแตะ "แถว" เปิดทีละ 10 ช่อง');
 }
 function startLevel(i) {
@@ -798,7 +799,7 @@ function onConfirm() {
   if (S.mode === 'tutorial') {
     var n = litCount();
     if (n === TUT_N) {
-      Sound.good(); burst(new THREE.Vector3(0, 1.15, -2), 0x3CFFA0); say('เยี่ยม! ' + TUT_N + '/100 = ' + TUT_N + '% พร้อมถอดรหัสจริงแล้ว'); castCheer();
+      Sound.good(); burst(new THREE.Vector3(0, 1.15, -2), 0x3CFFA0); say('เยี่ยม! [[' + TUT_N + '/100]] = ' + TUT_N + '% พร้อมถอดรหัสจริงแล้ว'); castCheer();
       S.mode = 'transition'; setAnswerUI('none'); showRowBtns(false);
       setTimeout(function () { S.cells.fill(0); paintAll(); startLevel(0); }, 1200);
     } else { Sound.bad(); say('ตอนนี้ติดไฟ ' + n + ' ช่อง ต้องการ ' + TUT_N + ' ช่อง\n(2 แถวเต็ม กับอีก 3 ช่อง)'); }

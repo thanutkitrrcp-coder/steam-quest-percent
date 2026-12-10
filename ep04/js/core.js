@@ -42,13 +42,55 @@ function splitWords(s) {
   if (segmenter) return Array.from(segmenter.segment(s), function (x) { return x.segment; });
   return Array.from(s);
 }
+// เศษส่วนแบบตั้ง: เขียน [[ตัวเศษ/ตัวส่วน]] ในข้อความ → วาดเป็นเศษส่วนบน-ล่าง มีเส้นคั่น
+var FRAC_RE = /\[\[([^\]\/]+)\/([^\]]+)\]\]/g;
+function hasFrac(s) { return String(s).indexOf('[[') >= 0; }
+function fracPlain(s) { return String(s).replace(FRAC_RE, '$1/$2'); }
+function fracHTML(s) {
+  var esc = String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return esc.replace(FRAC_RE, '<span class="fr"><span>$1</span><span>$2</span></span>').replace(/\n/g, '<br>');
+}
+function richTokens(s) {
+  var out = [], last = 0, m; FRAC_RE.lastIndex = 0;
+  while ((m = FRAC_RE.exec(s))) { if (m.index > last) out.push({ s: s.slice(last, m.index) }); out.push({ n: m[1].trim(), d: m[2].trim() }); last = FRAC_RE.lastIndex; }
+  if (last < s.length) out.push({ s: s.slice(last) });
+  return out;
+}
+function fontPx(ctx) { var m = /(\d+(?:\.\d+)?)px/.exec(ctx.font); return m ? +m[1] : 16; }
+function withFracFont(ctx, fn) { var f = ctx.font, px = fontPx(ctx); ctx.font = f.replace(/\d+(?:\.\d+)?px/, Math.round(px * 0.78) + 'px'); var r = fn(px); ctx.font = f; return r; }
+function fracW(ctx, t) { return withFracFont(ctx, function (px) { return Math.max(ctx.measureText(t.n).width, ctx.measureText(t.d).width) + px * 0.3; }); }
+function measureRich(ctx, s) {
+  if (!hasFrac(s)) return ctx.measureText(s).width;
+  return richTokens(s).reduce(function (w, t) { return w + (t.s !== undefined ? ctx.measureText(t.s).width : fracW(ctx, t)); }, 0);
+}
+// วาด 1 บรรทัด (รองรับเศษส่วน) · stroke=true วาดขอบตัวอักษร
+function drawRich(ctx, s, x, y, align, stroke) {
+  if (!hasFrac(s)) { stroke ? ctx.strokeText(s, x, y) : ctx.fillText(s, x, y); return; }
+  var w = measureRich(ctx, s), a0 = ctx.textAlign;
+  var cx = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
+  ctx.textAlign = 'left';
+  richTokens(s).forEach(function (t) {
+    if (t.s !== undefined) { stroke ? ctx.strokeText(t.s, cx, y) : ctx.fillText(t.s, cx, y); cx += ctx.measureText(t.s).width; return; }
+    var fw = fracW(ctx, t);
+    withFracFont(ctx, function (px) {
+      var mid = cx + fw / 2; ctx.textAlign = 'center';
+      var dy = px * 0.5, bar = Math.max(1.5, px * 0.07);
+      if (stroke) { ctx.strokeText(t.n, mid, y - dy); ctx.strokeText(t.d, mid, y + dy); ctx.strokeRect(cx + px * 0.08, y - bar / 2, fw - px * 0.16, bar); }
+      else { ctx.fillText(t.n, mid, y - dy); ctx.fillText(t.d, mid, y + dy); ctx.fillRect(cx + px * 0.08, y - bar / 2, fw - px * 0.16, bar); }
+      ctx.textAlign = 'left';
+    });
+    cx += fw;
+  });
+  ctx.textAlign = a0;
+}
 function wrapLines(ctx, text, maxW) {
   var out = [];
   String(text).split('\n').forEach(function (para) {
-    var words = splitWords(para), line = '';
+    var words = [], line = '';
+    richTokens(para).forEach(function (t) { if (t.s !== undefined) words = words.concat(splitWords(t.s)); else words.push('[[' + t.n + '/' + t.d + ']]'); });
     words.forEach(function (w) {
       var test = line + w;
-      if (ctx.measureText(test).width > maxW && line) { out.push(line.replace(/\s+$/, '')); line = w.replace(/^\s+/, ''); }
+      if (measureRich(ctx, test) > maxW && line) { out.push(line.replace(/\s+$/, '')); line = w.replace(/^\s+/, ''); }
       else line = test;
     });
     out.push(line);
