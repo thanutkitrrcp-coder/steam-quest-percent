@@ -4,7 +4,7 @@
 // เพลง: assets/music/<ชื่อ>.mp3 วนซ้ำต่อเนื่อง เฟดข้ามเมื่อเปลี่ยนช่วง และเบาลงเองตอนตัวละครพูด
 
 // จำนวนไฟล์ของแต่ละชุด (brief = เสียงเพอร์ซี่ชุดบรีฟภารกิจ/แบบทดสอบ/บรีฟผล brief_01…09)
-var DLG_SETS = { intro: 9, break: 2, alarm: 2, outro: 8, brief: 9 };
+var DLG_SETS = { intro: 9, break: 2, money: 4, after4: 2, alarm: 2, outro: 9, brief: 9 };
 
 var DlgVoice = {
   urls: {}, el: null, ready: null, playing: false,
