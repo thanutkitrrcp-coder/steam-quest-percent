@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>EP05 ตลาดไซเบอร์ลดกระหน่ำ | ภารกิจกู้จักรวาลร้อยละ</title>
+  <meta name="theme-color" content="#0B1026">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg:#0B1026; --cyan:#00E5FF; --pink:#FF3CAC; --mint:#3CFFA0; --orange:#FF8A3C; }
+    html, body { margin:0; height:100%; background:var(--bg); font-family:'Prompt','Noto Sans Thai',sans-serif; color:#E8F7FF; }
+    #overlay { position:fixed; inset:0; z-index:10; display:flex; align-items:center; justify-content:center;
+      background:radial-gradient(circle at 50% 30%, #1B2A6B 0%, #0B1026 70%); padding:16px; box-sizing:border-box; }
+    #overlay.hidden { display:none; }
+    .card { width:100%; max-width:440px; background:rgba(13,22,58,.85); border:1.5px solid var(--cyan);
+      border-radius:18px; padding:24px; box-shadow:0 0 30px rgba(0,229,255,.25); }
+    h1 { margin:0 0 4px; font-size:22px; color:var(--cyan); }
+    .sub { margin:0 0 18px; font-size:14px; opacity:.8; }
+    label { display:block; font-size:14px; margin:10px 0 4px; }
+    .row { display:flex; gap:10px; }
+    .row > div { flex:1; }
+    input, select { width:100%; box-sizing:border-box; padding:12px; font:inherit; font-size:18px; border-radius:10px;
+      border:1px solid #3B4C8F; background:#0B1026; color:#fff; }
+    button { font:inherit; font-size:18px; font-weight:600; border:0; border-radius:12px; padding:14px; width:100%;
+      margin-top:12px; cursor:pointer; min-height:48px; }
+    .primary { background:var(--cyan); color:#0B1026; }
+    .secondary { background:transparent; color:var(--cyan); border:1.5px solid var(--cyan); }
+    .ghost { background:transparent; color:#9FB3E8; font-size:14px; font-weight:400; }
+    .note { font-size:12px; opacity:.7; margin-top:12px; line-height:1.5; }
+    #hud2d { position:fixed; top:14px; right:16px; z-index:5; display:flex; gap:10px; }
+    #hud2d button { width:auto; margin:0; padding:8px 18px; font-size:15px; font-weight:600; min-height:42px;
+      border-radius:12px; background:rgba(10,20,50,.55); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+      color:#E8F7FF; border:1.5px solid rgba(0,229,255,.75); box-shadow:0 0 14px rgba(0,229,255,.28), inset 0 0 10px rgba(0,229,255,.12);
+      transition:all .15s ease; }
+    #hud2d button:hover { background:rgba(0,229,255,.22); border-color:#00E5FF; box-shadow:0 0 18px rgba(0,229,255,.5); }
+    #teacher { position:fixed; inset:0; z-index:30; background:#050818; display:flex; align-items:center; justify-content:center; padding:16px; }
+    #teacher.hidden { display:none; }
+    #teacher .card { max-width:620px; max-height:88vh; overflow:auto; }
+    #teacher table { width:100%; border-collapse:collapse; font-size:14px; line-height:1.55; }
+    #teacher th, #teacher td { text-align:left; vertical-align:top; padding:7px 6px; border-bottom:1px solid #26336B; }
+    #teacher th { width:32%; color:var(--cyan); font-weight:600; }
+    #teacher .todo { color:#FFB04A; }
+    /* แผงควบคุมสำหรับมือถือแนวตั้ง (แสดงเฉพาะจอแคบ ไม่ใช่ VR) */
+    #pad2d { position:fixed; left:0; right:0; bottom:0; z-index:5; padding:10px 12px calc(12px + env(safe-area-inset-bottom));
+      background:linear-gradient(180deg, rgba(7,12,31,0) 0%, rgba(7,12,31,.82) 18%, rgba(7,12,31,.94) 100%); }
+    #pad2d.hidden { display:none; }
+    #pad2d .bar { display:flex; gap:8px; align-items:stretch; margin-bottom:8px; }
+    .fr { display:inline-flex; flex-direction:column; vertical-align:middle; text-align:center; font-size:.82em; line-height:1.15; margin:0 .18em; }
+    .fr > span:first-child { border-bottom:.09em solid currentColor; padding:0 .2em; }
+    #percy2d { flex:1; font-size:14px; line-height:1.4; padding:8px 12px; border-radius:12px; border:1.5px solid rgba(255,75,180,.8);
+      background:rgba(40,12,50,.55); color:#F0FAFF; min-height:40px; }
+    #disp2d { font-size:20px; font-weight:700; text-align:center; padding:8px 12px; border-radius:12px; border:1.5px solid rgba(60,255,160,.85);
+      background:rgba(10,40,40,.55); color:#F0FAFF; min-width:120px; display:flex; align-items:center; justify-content:center; }
+    #pad2d .keys { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
+    #pad2d button { margin:0; min-height:44px; padding:6px; font-size:19px; font-weight:700; border-radius:14px; color:#fff;
+      background:rgba(0,229,255,.16); border:1.5px solid rgba(0,229,255,.8); box-shadow:inset 0 0 10px rgba(0,229,255,.12); }
+    #pad2d button:active { background:rgba(0,229,255,.4); }
+    #pad2d button.ok { border-color:rgba(60,255,160,.9); background:rgba(60,255,160,.16); font-size:17px; }
+    #pad2d button.del { border-color:rgba(255,107,74,.9); background:rgba(255,107,74,.16); font-size:17px; }
+    #pad2d .acts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+    #pad2d .acts button { font-size:16px; }
+    #pad2d .acts .hint { border-color:rgba(255,75,180,.85); background:rgba(255,75,180,.16); }
+    #pad2d [hidden] { display:none !important; }
+    /* ซับ: คัตซีน = จอภาพยนตร์ (แถบดำบนล่าง) · บทพูดในเกม = แผ่นคริสตัลแบบ JRPG · ในแว่นใช้ตัวหนังสือ 3 มิติแทน */
+    #cineTop, #cineSub { position:fixed; left:0; right:0; z-index:4; display:none; }
+    #cineTop { top:0; height:max(11vh, 46px); background:#000; pointer-events:none; }
+    body.cinebars #cineTop { display:block; }
+    #cineSkip { pointer-events:auto; position:absolute; left:3vw; top:50%; transform:translateY(-50%); width:auto; margin:0;
+      font:600 clamp(12px, min(1.6vw, 3.4vh), 18px) 'Prompt',sans-serif; padding:.35em 1em; border-radius:999px;
+      color:#FF8FD0; background:transparent; border:1.5px solid #FF3CAC; cursor:pointer; }
+    #cineSub { bottom:0; pointer-events:none; }
+    #cineSub.on { display:flex; }
+    #cineSub:not(.dlg) { height:19vh; min-height:64px; background:#000; align-items:center; justify-content:center; padding:0 5vw calc(env(safe-area-inset-bottom)); }
+    #cineSub:not(.dlg) span { color:#F0FAFF; font-weight:500; line-height:1.45; text-align:center; letter-spacing:.2px;
+      font-size:clamp(14px, min(calc(2.6vw + 0.5vh), 4.6vh), 34px); }
+    #cineSub:not(.dlg) .who, #cineSub:not(.dlg) .next { display:none; }
+    #cineSub.dlg { justify-content:center; padding:0 3vw calc(3vh + env(safe-area-inset-bottom)); pointer-events:auto; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+    #cineSub.dlg .plate { position:relative; width:min(94vw, 980px); box-sizing:border-box; margin-top:1.1em;
+      background:rgba(10,20,56,.9); border:1.5px solid rgba(0,229,255,.55); border-left:6px solid var(--who, #00E5FF);
+      border-radius:12px; padding:1.05em 1.1em .65em; text-align:left; }
+    #cineSub.dlg .who { position:absolute; top:-.85em; left:1em; padding:.12em .9em; border-radius:999px;
+      background:var(--who, #00E5FF); color:#0B1026; font-weight:700; font-size:clamp(12px, min(calc(1.8vw + 0.4vh), 3.6vh), 22px); }
+    #cineSub.dlg span { color:#fff; font-weight:600; line-height:1.5; font-size:clamp(15px, min(calc(2.4vw + 0.5vh), 4.6vh), 32px); }
+    #cineSub.dlg .next { display:inline-block; float:right; margin:.35em 0 0 .8em; font-style:normal; font-weight:700;
+      font-size:clamp(12px, min(calc(1.6vw + 0.4vh), 3.4vh), 20px); padding:.25em .9em; border-radius:999px;
+      color:#3CFFA0; border:2px solid #3CFFA0; background:rgba(5,10,30,.6); }
+    body.cine #toast { bottom:auto; top:64px; }
+    #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:6; background:rgba(11,16,38,.9);
+      border:1px solid var(--cyan); padding:8px 14px; border-radius:10px; font-size:14px; display:none; }
+  </style>
+  <script src="js/vendor/aframe-v1.7.1.min.js"></script>
+  <script src="js/config.js"></script>
+  <!-- ลำดับสำคัญ: core → ui-style → scene-deck → logger → game -->
+  <script src="js/core.js"></script>
+  <script src="js/ui-style.js"></script>
+  <script src="js/scene-common.js"></script>
+  <script src="js/characters.js"></script>
+  <script src="js/scene-lab.js"></script>
+  <script src="js/cutscene.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/assess.js"></script>
+  <script src="js/logger.js"></script>
+  <script src="js/game.js"></script>
+</head>
+<body>
+  <div id="overlay">
+    <div class="card">
+      <h1>ภารกิจกู้จักรวาลร้อยละ</h1>
+      <p class="sub">EP05 ตลาดไซเบอร์ลดกระหน่ำ</p>
+      <div class="row">
+        <div><label for="room">ห้อง</label><input id="room" inputmode="numeric" placeholder="501" maxlength="4"></div>
+        <div><label for="no">เลขที่</label><input id="no" inputmode="numeric" placeholder="01" maxlength="2"></div>
+        <div><label for="hs">เลขแว่น</label><input id="hs" inputmode="numeric" placeholder="-" maxlength="2"></div>
+      </div>
+      <label for="quality">คุณภาพกราฟิก</label>
+      <select id="quality">
+        <option value="AUTO">อัตโนมัติ (แนะนำ)</option>
+        <option value="LOW">ต่ำ</option>
+        <option value="MEDIUM">กลาง</option>
+        <option value="HIGH">สูง</option>
+        <option value="ULTRA">สูงสุด</option>
+      </select>
+      <button id="btnVR" class="primary" style="display:none">เข้าสู่ VR</button>
+      <button id="btn2D" class="secondary">เล่นบนจอนี้</button>
+      <button id="btnTrial" class="ghost">โหมดทดลอง (ไม่บันทึกคะแนน)</button>
+      <button id="btnTeacher" class="ghost">ข้อมูลสำหรับครู (หน่วย ตัวชี้วัด จุดประสงค์)</button>
+      <p class="note" id="deviceNote"></p>
+    </div>
+  </div>
+
+  <!-- ข้อมูลสำหรับครูและกรรมการ: แก้ข้อความในตารางนี้ได้โดยตรง (ช่องสีส้ม = รอเติมจากแผนการสอน) -->
+  <div id="teacher" class="hidden">
+    <div class="card">
+      <h1>ข้อมูลสำหรับครู</h1>
+      <p class="sub">STEAM QUEST: ภารกิจกู้จักรวาลร้อยละ · EP05 ตลาดไซเบอร์ลดกระหน่ำ</p>
+      <table>
+        <tr><th>ระดับชั้น / หน่วย</th><td>ประถมศึกษาปีที่ 5 / หน่วยการเรียนรู้ที่ 5 ร้อยละ (17 ชั่วโมง 8 ตอน) · EP05 เวลา 2 ชั่วโมง (VR + ใบงานหลังเรียน)</td></tr>
+        <tr><th>สาระและมาตรฐาน</th><td>สาระที่ 1 จำนวนและพีชคณิต · มาตรฐาน ค 1.1 เข้าใจความหลากหลายของการแสดงจำนวน ระบบจำนวน การดำเนินการของจำนวน ผลที่เกิดขึ้นจากการดำเนินการ สมบัติของการดำเนินการ และนำไปใช้</td></tr>
+        <tr><th>ตัวชี้วัด</th><td>ค 1.1 ป.5/9 แสดงวิธีหาคำตอบของโจทย์ปัญหาร้อยละไม่เกิน 2 ขั้นตอน (ตัวชี้วัดปลายทาง กลุ่มที่ 2 ร่วมกับ ป.5/2) · ค 1.1 ป.5/2 แสดงวิธีหาคำตอบของโจทย์ปัญหาโดยใช้บัญญัติไตรยางศ์</td></tr>
+        <tr><th>จุดประสงค์ (K)</th><td>อธิบายได้ว่า "ลด r%" คือลด r ส่วนจากราคา 100 ส่วน และราคาที่ต้องจ่าย = ราคาเดิม − ส่วนลด</td></tr>
+        <tr><th>จุดประสงค์ (P)</th><td>1) แสดงวิธีหาส่วนลดและราคาที่ต้องจ่ายหลังลดราคาได้ (ไม่เกิน 2 ขั้นตอน)<br>2) แสดงวิธีหาว่าลดราคาไปร้อยละเท่าใดได้<br>3) เปรียบเทียบข้อเสนอลดราคา และตรวจสอบความถูกต้องของป้ายราคาได้</td></tr>
+        <tr><th>จุดประสงค์ (A)</th><td>ตรวจสอบก่อนเชื่อ ทำงานร่วมกับเพื่อน และอธิบายวิธีคิดของตน</td></tr>
+        <tr><th>ภารกิจในเกม (ภาษานักเรียน)</th><td>1. หาส่วนลดและค่าจ้าง เมื่อรู้ร้อยละ (ด่าน 1, 4)<br>2. หาราคาที่ต้องจ่ายหลังลดราคา และหาว่าลดไปกี่เปอร์เซ็นต์ (ด่าน 2, 5)<br>3. เปรียบเทียบข้อเสนอ และตรวจสอบป้ายราคาก่อนเชื่อ (ด่าน 3, 6)</td></tr>
+        <tr><th>ลำดับกิจกรรม</th><td>คัตซีนเปิดเรื่อง → บทเปิดในลานตลาด → แบบทดสอบก่อนเรียน 5 ข้อ → บรีฟภารกิจ → ด่านฝึก (200 ลด 10%) → ร้าน 1–3 (งบเริ่มต้น 1,000 เหรียญดาว) → พักคุยกับครู → เงินไม่พอ → ร้าน 4 หาเงินเพิ่ม (ค่าจ้างเป็นร้อยละของยอดขาย) → ร้าน 5 ต่อรอง → ป้ายโกง → ร้าน 6 (จับเวลาร้าน 4–6 หมดเวลาไม่แพ้) → (ผ่าน 5 ร้าน) บทปิด → สรุปผล → ติ๊กภารกิจ → แบบทดสอบหลังเรียน 5 ข้อ → บรีฟผลของฉัน</td></tr>
+        <tr><th>เวลาและการจัดคาบ</th><td>2 ชั่วโมง<br>คาบ 1: เล่นในแว่นจนจบ ราว 25–30 นาที (มีพักถอดแว่นคุยกับครูหลังด่าน 3)<br>คาบ 2: ใบงานหลังเรียน อภิปรายวิธีคิด และเล่นซ้ำเพื่อทบทวนสำหรับคนที่ยังไม่ผ่าน</td></tr>
+        <tr><th>คำถามช่วงพัก</th><td>1) ลด 25% กับลด 25 เหรียญ ต่างกันอย่างไร?<br>2) ซื้อของ 300 เหรียญ ลด 10% กับลดทันที 30 เหรียญ แบบไหนคุ้มกว่า? ถ้าซื้อ 500 เหรียญล่ะ?</td></tr>
+        <tr><th>การวัดผล</th><td>คะแนน 6 ด่าน (ระหว่างเรียน) แบบทดสอบก่อน/หลังเรียน และใบงานหลังเรียน (หลักฐานการแสดงวิธีคิด) บันทึกเข้า Google Sheets ไฟล์เดียวกับ EP01–04 อัตโนมัติ เมนู STEAM QUEST → สรุปผลราย EP → EP05 คำนวณ E1/E2 และดัชนีประสิทธิผล (E.I.) ให้</td></tr>
+        <tr><th>เครื่องมือที่ใช้พัฒนา</th><td>Claude (ออกแบบและเขียนโปรแกรม), Gemini (ออกแบบตัวละคร 3 มิติ), ChatGPT (ภาพฉากตลาดไซเบอร์ ตัวละครแม็กซ์ และคัตซีน), Google AI Studio (เสียงพากย์และเพลงประกอบ)</td></tr>
+      </table>
+      <button id="btnTeacherClose" class="secondary">ปิด</button>
+    </div>
+  </div>
+
+  <div id="hud2d" style="display:none">
+    <button id="btnQuality2d">คุณภาพ</button>
+    <button id="btnSound2d">เสียง: เปิด</button>
+  </div>
+  <div id="pad2d" class="hidden">
+    <div class="bar"><div id="percy2d">เพอร์ซี่: เริ่มกันเลย!</div><div id="disp2d">_ %</div></div>
+    <div class="keys" id="keys2d">
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="ลบ" class="del">ลบ</button><button data-k="0">0</button><button data-k="ตกลง" class="ok">ตกลง</button>
+    </div>
+    <div class="acts"><button data-k="hint" class="hint">ขอคำใบ้</button><button data-k="next" class="ok">ถัดไป ▶</button></div>
+  </div>
+  <div id="cineTop"><button id="cineSkip">ข้าม ▶▶</button></div>
+  <div id="cineSub"><div class="plate"><b class="who"></b><span></span><i class="next">ถัดไป ▶</i></div></div>
+  <div id="toast"></div>
+
+  <a-scene id="scene"
+    renderer="antialias: false; colorManagement: true; highRefreshRate: false; foveationLevel: 1; maxCanvasWidth: 1920; maxCanvasHeight: 1920"
+    xr-mode-ui="enabled: false"
+    webxr="referenceSpaceType: local-floor"
+    background="color: #0B1026"
+    loading-screen="dotsColor: #00E5FF; backgroundColor: #0B1026"
+    device-orientation-permission-ui="enabled: false">
+
+    <a-entity id="rig" position="0 0 0">
+      <a-entity id="camera" camera position="0 1.2 0" look-controls="pointerLockEnabled: false; magicWindowTrackingEnabled: false"
+        cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .clickable; far: 20"></a-entity>
+      <a-entity id="handR" laser-controls="hand: right" raycaster="objects: .clickable; far: 20; lineColor: #00E5FF; lineOpacity: 0.8"></a-entity>
+      <a-entity id="handL" laser-controls="hand: left" raycaster="objects: .clickable; far: 20; lineColor: #FF3CAC; lineOpacity: 0.8"></a-entity>
+    </a-entity>
+
+    <!-- โลกและ UI ถูกสร้างใน js/app.js -->
+    <a-entity id="world"></a-entity>
+  </a-scene>
+</body>
+</html>
