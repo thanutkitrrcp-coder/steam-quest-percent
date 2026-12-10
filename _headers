@@ -205,3 +205,67 @@
 /ep03/manifest.webmanifest
   Content-Type: application/manifest+json
   Cache-Control: no-cache
+
+/ep04/
+  Cache-Control: no-cache
+
+/ep04
+  Cache-Control: no-cache
+
+/ep04/index.html
+  Cache-Control: no-cache
+
+/ep04/sw.js
+  Cache-Control: no-cache
+
+/ep04/js/core.js
+  Cache-Control: no-cache
+
+/ep04/js/ui-style.js
+  Cache-Control: no-cache
+
+/ep04/js/scene-common.js
+  Cache-Control: no-cache
+
+/ep04/js/scene-lab.js
+  Cache-Control: no-cache
+
+/ep04/js/cutscene.js
+  Cache-Control: no-cache
+
+/ep04/js/audio.js
+  Cache-Control: no-cache
+
+/ep04/js/assess.js
+  Cache-Control: no-cache
+
+/ep04/assets/music/*
+  Cache-Control: public, max-age=604800
+
+/ep04/assets/voice/*
+  Cache-Control: no-cache
+
+/ep04/js/characters.js
+  Cache-Control: no-cache
+
+/ep04/js/logger.js
+  Cache-Control: no-cache
+
+/ep04/js/game.js
+  Cache-Control: no-cache
+
+/ep04/js/config.js
+  Cache-Control: no-cache
+
+/ep04/js/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/ep04/assets/*
+  Cache-Control: public, max-age=604800
+
+/ep04/icons/*
+  Cache-Control: public, max-age=604800
+
+/ep04/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache
