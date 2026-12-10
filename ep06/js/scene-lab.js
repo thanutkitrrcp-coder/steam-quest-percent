@@ -1,7 +1,7 @@
 /* STEAM QUEST EP06 · scene-lab.js — ลานสถานีการค้าอวกาศ (ฉากในเกม) + ภาพคัตซีนเปิด
  * ผู้ดูแล: Claude
  * ห้อง 3 มิติแปดเหลี่ยม (โครงเดียวกับ EP03–05) ผิวผนัง/พื้น/เพดานจาก ChatGPT (assets/lab/t6_*.jpg)
- * ลุงโนวา (assets/char/n6_nova.png) ยืนหน้าร้าน · แม็กซ์ = ภาพโฮโลแกรม (m5_max.png) ปรากฏตอนจบ
+ * ลุงโนวา = ตัวละคร 3 มิติ (js/nova3d.js) ยืนหน้าร้าน · แม็กซ์ = ภาพโฮโลแกรม (m5_max.png) ปรากฏตอนจบ
  * คัตซีน: c6_station.jpg, c6_street.jpg, c6_gift.jpg
  */
 'use strict';
@@ -208,12 +208,11 @@ function buildLab(o) {
   }
   P.push({ geo: new THREE.CylinderGeometry(0.42, 0.52, 0.12, 24), m: new THREE.Matrix4().makeTranslation(1.4, 0.06, -2.6), color: '#4A3A6C' });
   G.add(new THREE.Mesh(mergeColored(P), toonMat()));
-  // ----- ลุงโนวา (ภาพ 2 มิติ ยืนหน้าร้าน) -----
-  var nm = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.05, color: 0xF2EEF6 });
-  var nova = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.8), nm);
-  nova.position.set(-1.7, 0.93, -3.45); nova.rotation.y = 0.35; nova.renderOrder = 3; G.add(nova);
-  new THREE.TextureLoader().load('assets/char/n6_nova.png', function (t) { t.colorSpace = THREE.SRGBColorSpace; nm.map = t; nm.needsUpdate = true; });
-  Lab.nova = { mesh: nova, talk: false };
+  // ----- ลุงโนวา (ตัวละคร 3 มิติ ยืนหน้าร้าน หันหน้าเข้าหาผู้เล่น) -----
+  var rig = buildNova3D();
+  rig.root.position.set(-2.4, 0, -2.0); rig.root.rotation.y = Math.atan2(2.4, 2.0) - 0.15;
+  G.add(rig.root);
+  Lab.nova = { rig: rig, talk: false };
   // ----- แม็กซ์ (ภาพโฮโลแกรม 2 มิติ ขนาดใหญ่) -----
   var hm = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, color: 0xFFF1C8 });
   var holo = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.1), hm);
@@ -268,7 +267,7 @@ function updateLab(t, dt) {
     M.beam.material.opacity = M.v * (0.14 + Math.sin(t * 4) * 0.04); M.beam.visible = M.v > 0.01;
     M.mesh.position.y = M.y + Math.sin(t * 1.6) * 0.015;
   }
-  if (Lab.nova) { var nv = Lab.nova; nv.mesh.position.y = 0.93 + (nv.talk ? Math.abs(Math.sin(t * 9)) * 0.02 : Math.sin(t * 1.3) * 0.006); nv.mesh.material.color.setScalar(nv.talk ? 1 : 0.9); }
+  if (Lab.nova) updateNova3D(Lab.nova.rig, t, Lab.nova.talk, dt);
   if (Lab.shops) Lab.shops.forEach(function (s, i) { s.v += ((s.on ? 1 : 0) - s.v) * Math.min(1, dt * 3); s.s.material.opacity = 0.08 + s.v * (0.55 + Math.sin(t * 2 + i) * 0.05); s.s.scale.setScalar(1.3 + s.v * 0.5); });
   if (Lab.tint) {
     var pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
