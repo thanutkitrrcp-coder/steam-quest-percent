@@ -164,6 +164,7 @@
       <button class="btn ghost" value="cancel" type="button" id="teachCancel">ยกเลิก</button>
       <button class="btn" type="submit">ปลดล็อก</button>
     </div>
+    <button class="btn ghost" type="button" id="teachReset" style="margin-top:12px;width:100%;font-size:.85em">ล้างข้อมูลการเล่นบนเครื่องนี้ (หลังทดสอบระบบ)</button>
   </form>
 </dialog>
 <div id="toast" role="status"></div>
@@ -278,6 +279,20 @@ $('teachForm').addEventListener('submit', function (e) {
   if (SQUnlock.setTeacher($('teachCode').value)) { $('teachDlg').close(); render(true); toast('ปลดล็อกทุกตอนบนเครื่องนี้แล้ว (4 ชั่วโมง)'); }
   else { $('teachCode').value = ''; toast('รหัสครูไม่ถูกต้อง'); }
 });
+
+// ล้างข้อมูลบนเครื่อง: ความคืบหน้า ผู้เล่นที่จำไว้ คิวคะแนนที่ยังไม่ส่ง (ไม่ลบในชีต)
+$('teachReset').onclick = function () {
+  if ($('teachCode').value !== SQUnlock.TEACHER_CODE) { toast('ใส่รหัสครูในช่องด้านบนก่อน'); return; }
+  if (!confirm('ล้างข้อมูลการเล่นบนเครื่องนี้?\nความคืบหน้าทุกตอน ผู้เล่นที่จำไว้ และคะแนนที่ยังค้างส่งจะหายไป\n(ข้อมูลใน Google Sheet ไม่ถูกลบ)')) return;
+  var del = [];
+  try {
+    for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('sq_') === 0 && k !== 'sq_teacher') del.push(k); }
+    del.forEach(function (k) { localStorage.removeItem(k); });
+  } catch (err) {}
+  SQUnlock.cache = {};
+  $('teachDlg').close(); $('room').value = ''; $('no').value = ''; SID = '';
+  render(false); toast('ล้างข้อมูลบนเครื่องนี้แล้ว (' + del.length + ' รายการ)');
+};
 
 readSaved();
 SID = sidOf($('room').value, $('no').value);

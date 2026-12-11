@@ -78,7 +78,7 @@ var SQUnlock = {
     var c = this.cache[sid];
     if (c && Date.now() - c.t < 60e3) return cb(c.list);
     var done = false, timer = setTimeout(function () { if (!done) { done = true; cb(null); } }, 8000);
-    fetch(url + '?action=progress&sid=' + encodeURIComponent(sid), { cache: 'no-store' })
+    fetch(url + '?action=progress&student=' + encodeURIComponent(sid), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (done) return; done = true; clearTimeout(timer);
@@ -198,13 +198,14 @@ var SQUnlock = {
     nav = {};
     // วางกลางฉากหน้าประตู ใกล้กล้องกว่าตัวละคร จึงไม่มีใครยืนบัง (ตัวละครยืนด้านข้าง)
     var world = UI.question.parentEl;
-    nav.box = ent(world, { position: '0 0.92 -1.27' });
+    nav.box = ent(world, { position: '0 0.7 -1.27' });
     nav.bg = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.44), new THREE.MeshBasicMaterial({ color: 0x0b1026, transparent: true, opacity: 0.88 }));
     nav.bg.raycast = function () {}; nav.box.object3D.add(nav.bg); nav.box.object3D.visible = false;
-    nav.next = button(world, '0 1.0 -1.25', 'ไปตอนต่อไป ▶', 0.8, 0.17, function () { go(nextInfo().url); }, { border: '#FFD166', color: '#FFD166', size: 0.074 });
-    nav.again = button(world, '-0.205 0.8 -1.25', 'เล่นอีกครั้ง ↻', 0.39, 0.12, function () { UI.btnNext._onClick(); }, { border: C.mint, color: C.mint, size: 0.05 });
+    nav.next = button(world, '0 0.78 -1.25', 'ไปตอนต่อไป ▶', 0.8, 0.17, function () { go(nextInfo().url); }, { border: '#FFD166', color: '#FFD166', size: 0.074 });
+    nav.again = button(world, '-0.205 0.8 -1.25', 'เล่นอีกครั้ง ↻', 0.39, 0.12, function () { nav.mainShown = false; UI.btnNext._onClick(); setTimeout(layoutNav, 50); }, { border: C.mint, color: C.mint, size: 0.05 });
     nav.home = button(world, '0.205 0.8 -1.25', 'กลับหน้าแรก', 0.39, 0.12, function () { go('../'); }, { border: C.cyan, size: 0.05 });
-    show(nav.again, false);
+    nav.main = button(world, '0 0.7 -1.25', 'ไปต่อ ▶', 0.62, 0.16, function () { nav.mainShown = false; UI.btnNext._onClick(); setTimeout(layoutNav, 50); }, { border: C.mint, color: C.mint, size: 0.07 });
+    show(nav.again, false); show(nav.main, false);
     show(nav.next, false); show(nav.home, false);
     var acts = document.querySelector('#pad2d .acts');
     if (acts) {
@@ -217,27 +218,41 @@ var SQUnlock = {
       acts.appendChild(nav.next2d); acts.appendChild(nav.home2d);
     }
   }
-  function showNav(on) {
+  var navOn = false;
+  function showNav(on) { navOn = !!on; layoutNav(); }
+  // จัดปุ่มกลางฉากทุกครั้งที่อยู่หน้าสรุปผล ทั้งก่อนแบบทดสอบหลังเรียน ("ไปต่อ") และหน้าจบ
+  // ปุ่ม "ถัดไป/ไปต่อ/เล่นอีกครั้ง" เดิมในแผงขวาโดนตัวละครบังได้ จึงย้ายมาไว้ตรงกลางแทนเสมอ
+  function layoutNav() {
     buildNav(); if (!nav) return;
-    var nx = nextInfo(), label = 'ไปตอนที่ ' + nx.n + ' ▶', canNext = !!on && nx.open;
-    var compact = !!(window.SQ && SQ.compact && !SQ.inXR);   // มือถือแนวตั้งใช้ปุ่มแถวล่างแทน
-    var on3 = !!on && !compact, rowY = canNext ? 0.8 : 0.92;
-    if (canNext) setText(nav.next, label);
-    if (on3) setText(nav.again, UI.btnNext.getAttribute('sq-text').text);
-    nav.again.setAttribute('position', '-0.205 ' + rowY + ' -1.25');
-    nav.home.setAttribute('position', '0.205 ' + rowY + ' -1.25');
-    nav.box.object3D.visible = on3;
-    nav.box.object3D.scale.set(1, canNext ? 1 : 0.42, 1);
-    show(nav.next, canNext && !compact); show(nav.home, on3); show(nav.again, on3);
-    // ปุ่มเดิมในแผงขวาถูกตัวละครบังได้ จึงซ่อนไว้บนจอคอมและแว่น (มือถือยังใช้ปุ่มแถวล่าง)
-    if (on3) show(UI.btnNext, false);
-    else if (on && compact) { show(UI.btnNext, true); if (typeof syncPad2D === 'function') syncPad2D(); }
-    if (nav.next2d) {
-      nav.next2d.textContent = label; nav.next2d.hidden = !canNext; nav.home2d.hidden = !on;
-      var pad = document.getElementById('pad2d');
-      if (on && compact && pad) pad.classList.remove('hidden');
+    var inResult = typeof S !== 'undefined' && S.mode === 'result';
+    var compact = !!(window.SQ && SQ.compact && !SQ.inXR);   // มือถือแนวตั้งใช้ปุ่มแถวล่าง
+    var nx = nextInfo(), label = 'ไปตอนที่ ' + nx.n + ' ▶';
+    var final = navOn && inResult, canNext = final && nx.open;
+    var mainVis = inResult && (UI.btnNext.object3D.visible || nav.mainShown);
+    var mainTxt = UI.btnNext.getAttribute('sq-text').text;
+    var on3 = inResult && !compact && (final || mainVis);
+    var key = [on3, final, canNext, mainVis, mainTxt, compact].join('|');
+    if (key !== nav.key) {
+      nav.key = key;
+      if (canNext) setText(nav.next, label);
+      setText(nav.again, mainTxt); setText(nav.main, mainTxt);
+      var two = final, rowY = canNext ? 0.58 : 0.7;
+      nav.again.setAttribute('position', (two ? '-0.205 ' : '0 ') + rowY + ' -1.25');
+      nav.home.setAttribute('position', '0.205 ' + rowY + ' -1.25');
+      nav.box.object3D.visible = on3;
+      nav.box.object3D.scale.set(two ? 1 : 0.85, canNext ? 1 : 0.55, 1);
+      show(nav.next, on3 && canNext); show(nav.home, on3 && final); show(nav.again, on3 && mainVis && two); show(nav.main, on3 && mainVis && !two);   // ก่อนแบบทดสอบหลังเรียน: ปุ่ม "ไปต่อ" ใหญ่ปุ่มเดียว
+      nav.mainShown = on3 && mainVis;
+      if (on3 && UI.btnNext.object3D.visible) show(UI.btnNext, false);
+      if (!on3 && compact && inResult && nav.mainShown === false && mainVis) { show(UI.btnNext, true); if (typeof syncPad2D === 'function') syncPad2D(); }
+      refreshRaycasters();
     }
-    refreshRaycasters();
+    if (nav.next2d) {
+      nav.next2d.textContent = label; nav.next2d.hidden = !(canNext); nav.home2d.hidden = !final;
+      var pad = document.getElementById('pad2d');
+      if (final && compact && pad) pad.classList.remove('hidden');
+    }
+    if (!inResult) { nav.mainShown = false; }
   }
   function hookResult() {
     if (typeof showReplay === 'function' && !showReplay._nav) {
@@ -260,7 +275,7 @@ var SQUnlock = {
   function init() {
     addHomeLink();
     hookResult();
-    window.addEventListener('resize', function () { setTimeout(function () { if (nav && typeof S !== 'undefined' && S.mode === 'result') showNav(true); }, 350); });
+    setInterval(function () { if (typeof UI !== 'undefined' && UI.btnNext && UI.right) layoutNav(); }, 250);
     ['room', 'no'].forEach(function (id) {
       var i = el(id);
       if (i) { i.addEventListener('change', refresh); i.addEventListener('blur', refresh); }
