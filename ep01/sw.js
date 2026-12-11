@@ -1,6 +1,6 @@
 // Service worker: เก็บไฟล์ไว้ในแว่น เปิดครั้งต่อไปเร็วและเล่นได้แม้เน็ตสะดุด
 // เปลี่ยนเลข VERSION ทุกครั้งที่อัปไฟล์ใหม่ (ลบเฉพาะแคชของตอนนี้ ไม่ยุ่งแคชตอนอื่นบนเว็บเดียวกัน)
-const VERSION = 'ep01-v2.7.4';
+const VERSION = 'ep01-v2.7.5';
 const PRECACHE = [
   './', 'index.html', 'manifest.webmanifest',
   'js/config.js', 'js/core.js', 'js/ui-style.js', 'js/scene-common.js', 'js/scene-room.js', 'js/scene-planet.js', 'js/characters.js', 'js/scene-cinematic.js', 'js/cutscene.js', 'js/audio.js', 'js/assess.js', 'js/logger.js', 'js/game.js', 'js/unlock.js', 'js/calc.js',

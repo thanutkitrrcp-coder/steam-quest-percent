@@ -12,6 +12,7 @@ var SQUnlock = {
   // แก้รหัสครูได้ที่บรรทัดนี้ (ต้องแก้ทุกไฟล์ unlock.js ให้ตรงกัน: hub/ และ epXX/js/)
   TEACHER_CODE: '6318',
   TEACHER_HOURS: 4,
+  READY: 6,   // ตอนล่าสุดที่เปิดให้เล่นแล้ว (ขึ้น EP07 เมื่อไรให้แก้เป็น 7)
   URL: 'https://script.google.com/macros/s/AKfycbw5JmqcCTX0XMxvlMxjEv2xXyJSfOQcRXGcLFjZUX0Sxd7TdfotFkC56jWs-GVHjLrXng/exec',
   cache: {},
 
@@ -181,8 +182,85 @@ var SQUnlock = {
     card.appendChild(a);
   }
 
+  // ---------- หน้าจบตอน: ปุ่มไปตอนต่อไป และกลับหน้าแรก ----------
+  var nav = null;
+  function nextInfo() {
+    var n = SQUnlock.num(ep) + 1, id = SQUnlock.epId(n);
+    var ready = n <= SQUnlock.READY, open = ready && SQUnlock.openLocal(loginSid(), id);
+    return { n: n, id: id, ready: ready, open: open, url: '../' + id.toLowerCase() + '/' };
+  }
+  function go(url) {
+    try { var s = document.querySelector('a-scene'); if (s && s.is('vr-mode')) s.exitVR(); } catch (e) {}
+    setTimeout(function () { location.href = url; }, 150);
+  }
+  function buildNav() {
+    if (nav || typeof UI === 'undefined' || !UI.right) return;
+    nav = {};
+    // วางกลางฉากหน้าประตู ใกล้กล้องกว่าตัวละคร จึงไม่มีใครยืนบัง (ตัวละครยืนด้านข้าง)
+    var world = UI.question.parentEl;
+    nav.box = ent(world, { position: '0 0.92 -1.27' });
+    nav.bg = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.44), new THREE.MeshBasicMaterial({ color: 0x0b1026, transparent: true, opacity: 0.88 }));
+    nav.bg.raycast = function () {}; nav.box.object3D.add(nav.bg); nav.box.object3D.visible = false;
+    nav.next = button(world, '0 1.0 -1.25', 'ไปตอนต่อไป ▶', 0.8, 0.17, function () { go(nextInfo().url); }, { border: '#FFD166', color: '#FFD166', size: 0.074 });
+    nav.again = button(world, '-0.205 0.8 -1.25', 'เล่นอีกครั้ง ↻', 0.39, 0.12, function () { UI.btnNext._onClick(); }, { border: C.mint, color: C.mint, size: 0.05 });
+    nav.home = button(world, '0.205 0.8 -1.25', 'กลับหน้าแรก', 0.39, 0.12, function () { go('../'); }, { border: C.cyan, size: 0.05 });
+    show(nav.again, false);
+    show(nav.next, false); show(nav.home, false);
+    var acts = document.querySelector('#pad2d .acts');
+    if (acts) {
+      nav.next2d = document.createElement('button'); nav.next2d.type = 'button';
+      nav.next2d.style.cssText = 'border-color:#FFD166;color:#FFD166;background:rgba(255,209,102,.12);font-weight:700';
+      nav.next2d.onclick = function () { go(nextInfo().url); };
+      nav.home2d = document.createElement('button'); nav.home2d.type = 'button'; nav.home2d.textContent = 'กลับหน้าแรก';
+      nav.home2d.onclick = function () { go('../'); };
+      nav.next2d.hidden = nav.home2d.hidden = true;
+      acts.appendChild(nav.next2d); acts.appendChild(nav.home2d);
+    }
+  }
+  function showNav(on) {
+    buildNav(); if (!nav) return;
+    var nx = nextInfo(), label = 'ไปตอนที่ ' + nx.n + ' ▶', canNext = !!on && nx.open;
+    var compact = !!(window.SQ && SQ.compact && !SQ.inXR);   // มือถือแนวตั้งใช้ปุ่มแถวล่างแทน
+    var on3 = !!on && !compact, rowY = canNext ? 0.8 : 0.92;
+    if (canNext) setText(nav.next, label);
+    if (on3) setText(nav.again, UI.btnNext.getAttribute('sq-text').text);
+    nav.again.setAttribute('position', '-0.205 ' + rowY + ' -1.25');
+    nav.home.setAttribute('position', '0.205 ' + rowY + ' -1.25');
+    nav.box.object3D.visible = on3;
+    nav.box.object3D.scale.set(1, canNext ? 1 : 0.42, 1);
+    show(nav.next, canNext && !compact); show(nav.home, on3); show(nav.again, on3);
+    // ปุ่มเดิมในแผงขวาถูกตัวละครบังได้ จึงซ่อนไว้บนจอคอมและแว่น (มือถือยังใช้ปุ่มแถวล่าง)
+    if (on3) show(UI.btnNext, false);
+    else if (on && compact) { show(UI.btnNext, true); if (typeof syncPad2D === 'function') syncPad2D(); }
+    if (nav.next2d) {
+      nav.next2d.textContent = label; nav.next2d.hidden = !canNext; nav.home2d.hidden = !on;
+      var pad = document.getElementById('pad2d');
+      if (on && compact && pad) pad.classList.remove('hidden');
+    }
+    refreshRaycasters();
+  }
+  function hookResult() {
+    if (typeof showReplay === 'function' && !showReplay._nav) {
+      var origReplay = showReplay;
+      showReplay = window.showReplay = function (ok) {
+        origReplay(ok); showNav(true);
+        var nx = nextInfo();
+        if (nx.open) say('ตอนที่ ' + nx.n + ' ปลดล็อกแล้ว! กด "ไปตอนที่ ' + nx.n + '" ได้เลย');
+        else if (!nx.ready && ok) say('ผ่านครบแล้ว! ตอนที่ ' + nx.n + ' กำลังมาเร็ว ๆ นี้');
+      };
+      showReplay._nav = true;
+    }
+    if (typeof restart === 'function' && !restart._nav) {
+      var origRestart = restart;
+      restart = window.restart = function () { showNav(false); return origRestart.apply(this, arguments); };
+      restart._nav = true;
+    }
+  }
+
   function init() {
     addHomeLink();
+    hookResult();
+    window.addEventListener('resize', function () { setTimeout(function () { if (nav && typeof S !== 'undefined' && S.mode === 'result') showNav(true); }, 350); });
     ['room', 'no'].forEach(function (id) {
       var i = el(id);
       if (i) { i.addEventListener('change', refresh); i.addEventListener('blur', refresh); }
