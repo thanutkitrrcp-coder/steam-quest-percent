@@ -37,6 +37,13 @@
        background:linear-gradient(90deg,#ffe29a,var(--gold) 40%,#ff9f6a); -webkit-background-clip:text; background-clip:text; color:transparent;
        text-shadow:none; filter:drop-shadow(0 0 18px rgba(255,190,90,.35)); }
   header p { color:var(--muted); font-size:17px; margin:14px 0 0; }
+  .trailer { display:inline-flex; align-items:center; gap:12px; margin-top:18px; padding:10px 22px 10px 10px; border-radius:999px; text-decoration:none;
+             color:var(--text); font-weight:600; font-size:17px; background:rgba(16,22,56,.7); border:1.5px solid rgba(255,209,102,.7);
+             box-shadow:0 0 24px rgba(255,190,90,.25); transition:transform .2s, box-shadow .2s; }
+  .trailer:hover { transform:translateY(-2px); box-shadow:0 0 34px rgba(255,190,90,.45); }
+  .trailer .pl { width:38px; height:38px; border-radius:50%; display:grid; place-items:center; background:linear-gradient(135deg,#ffe29a,#ffb454); }
+  .trailer .pl svg { width:16px; height:16px; margin-left:3px; }
+  .trailer small { color:var(--muted); font-weight:400; font-size:13px; }
 
   .wrap { max-width:1120px; margin:0 auto; padding:0 20px; }
   /* แถบผู้เล่น */
@@ -122,6 +129,7 @@
   <div class="tag">คณิตศาสตร์ ป.5 · หน่วยที่ 5 ร้อยละ</div>
   <h1>STEAM QUEST<span class="th">ภารกิจกู้จักรวาลร้อยละ</span></h1>
   <p>เริ่มจากตอนที่ 1 ผ่านแต่ละตอนแล้วตอนต่อไปจะปลดล็อก</p>
+  <a class="trailer" href="trailer/"><span class="pl" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z" fill="#06122b"/></svg></span>ดูตัวอย่างก่อนเริ่มภารกิจ<small>1 นาทีครึ่ง</small></a>
 </header>
 
 <div class="wrap">

@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ตัวอย่าง · STEAM QUEST ภารกิจกู้จักรวาลร้อยละ</title>
+<link rel="icon" href="../ep01/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; font-family:"Prompt","Sarabun",system-ui,sans-serif; color:#fff; }
+  #stage { position:fixed; inset:0; overflow:hidden; background:#000; }
+  .shot { position:absolute; left:50%; top:50%; opacity:0; will-change:opacity; }
+  .kb { position:absolute; inset:0; will-change:transform; }
+  .kb img, .kb canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .kb img { object-fit:cover; }
+  #tint { position:absolute; inset:0; pointer-events:none; background:#ff1e3c; mix-blend-mode:multiply; opacity:0; }
+  #flash { position:absolute; inset:0; pointer-events:none; background:#fff; opacity:0; }
+  #vign { position:absolute; inset:0; pointer-events:none;
+          background:radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.55) 100%),
+                     linear-gradient(180deg, transparent 62%, rgba(0,0,0,.72) 100%); }
+  /* ข้อความบนจอ */
+  .ui { position:absolute; pointer-events:none; opacity:0; transition:opacity .45s, transform .45s; }
+  .ui.on { opacity:1; }
+  #meter { left:max(20px,3vw); top:max(18px,3vh); padding:8px 16px; border-radius:12px; border:2px solid #ff5470;
+           background:rgba(10,8,30,.7); font-weight:700; font-size:clamp(15px,2.2vmin,22px); color:#ffd0d8; }
+  #meter b { color:#fff; font-size:1.25em; }
+  #tag { left:50%; top:9%; transform:translateX(-50%); padding:8px 20px; border-radius:99px; border:1.5px solid #4fe3ff;
+         background:rgba(6,12,40,.65); font-size:clamp(16px,2.6vmin,26px); font-weight:600; color:#bff6ff; white-space:nowrap; }
+  #big { left:0; right:0; top:38%; text-align:center; font-weight:700; font-size:clamp(28px,6.5vmin,64px);
+         text-shadow:0 0 24px rgba(79,227,255,.6), 0 2px 8px #000; transform:scale(.96); }
+  #big.on { transform:scale(1); }
+  #place { left:max(20px,4vw); bottom:22%; padding:6px 16px; border-left:4px solid #ffd166; background:rgba(6,10,30,.6);
+           font-size:clamp(16px,3vmin,30px); font-weight:600; }
+  #sub { left:50%; bottom:max(64px,9vh); transform:translateX(-50%); width:min(92vw,1100px); text-align:center;
+         font-size:clamp(17px,3.1vmin,30px); line-height:1.45; font-weight:600; text-shadow:0 2px 6px #000, 0 0 2px #000; }
+  #sub .who { font-size:.8em; margin-right:.4em; }
+  /* คำถามชวนคิด */
+  #quiz { left:50%; top:50%; transform:translate(-50%,-52%); text-align:center; width:min(94vw,900px); }
+  #quiz .q { font-size:clamp(18px,3.6vmin,34px); font-weight:700; margin-bottom:2vmin; text-shadow:0 2px 8px #000; }
+  #grid { display:inline-grid; grid-template-columns:repeat(10,1fr); gap:clamp(2px,.6vmin,6px); padding:clamp(6px,1.2vmin,12px);
+          width:min(52vmin,440px); border-radius:14px; background:rgba(6,10,36,.75); border:1.5px solid rgba(79,227,255,.5); }
+  #grid i { aspect-ratio:1; border-radius:3px; background:rgba(120,140,220,.16); transition:background .25s, box-shadow .25s; }
+  #grid i.lit { background:#ffd166; box-shadow:0 0 10px rgba(255,209,102,.9); }
+  #count { position:absolute; right:-14%; top:50%; transform:translateY(-50%); font-size:clamp(48px,12vmin,120px); font-weight:700;
+           color:#4fe3ff; text-shadow:0 0 30px rgba(79,227,255,.8); }
+  #answer { margin-top:2vmin; font-size:clamp(24px,5vmin,50px); font-weight:700; opacity:0; transition:opacity .4s; display:flex; justify-content:center; align-items:center; gap:.4em; }
+  #answer.on { opacity:1; }
+  .frac { display:inline-flex; flex-direction:column; align-items:center; line-height:1.05; font-size:.85em; }
+  .frac span:first-child { border-bottom:3px solid currentColor; padding:0 .15em; }
+  #answer .pc { color:#ffd166; text-shadow:0 0 20px rgba(255,209,102,.8); }
+  #hint { display:block; margin-top:1.4vmin; font-size:clamp(13px,2vmin,17px); color:#a9b3dd; font-weight:400; }
+  /* ชื่อเรื่อง */
+  #title { left:0; right:0; top:7%; text-align:center; transform:translateY(-10px); }
+  #title.on { transform:none; }
+  #title h1 { margin:0; font-size:clamp(40px,9vmin,96px); letter-spacing:.03em; line-height:1.05; text-shadow:0 0 30px rgba(79,227,255,.6), 0 4px 12px #000; }
+  #title h2 { margin:.2em 0 0; font-size:clamp(24px,5.4vmin,58px); background:linear-gradient(90deg,#ffe29a,#ffd166 40%,#ff9f6a);
+              -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 2px 10px rgba(0,0,0,.8)); }
+  #endbtns { left:0; right:0; bottom:14%; display:flex; justify-content:center; flex-wrap:wrap; gap:14px; pointer-events:none; }
+  #endbtns.on { pointer-events:auto; }
+  .btn { font:inherit; font-weight:700; font-size:clamp(16px,2.6vmin,22px); padding:14px 26px; border-radius:16px; cursor:pointer;
+         border:0; text-decoration:none; color:#1b1200; background:linear-gradient(135deg,#ffe29a,#ffb454); box-shadow:0 8px 26px rgba(255,180,84,.4); }
+  .btn.alt { color:#e8ecff; background:rgba(10,14,44,.75); border:1.5px solid rgba(160,180,255,.5); box-shadow:none; }
+  /* หน้าเริ่ม */
+  #start { position:fixed; inset:0; z-index:10; display:grid; place-items:center; text-align:center; cursor:pointer;
+           background:linear-gradient(rgba(5,8,26,.55),rgba(5,8,26,.85)), url(img/title.webp) center/cover; }
+  #start h1 { margin:0; font-size:clamp(34px,8vmin,80px); text-shadow:0 0 24px rgba(79,227,255,.6); }
+  #start h2 { margin:.2em 0 1em; font-size:clamp(20px,4.4vmin,44px); color:#ffd166; }
+  #play { width:clamp(84px,16vmin,130px); height:clamp(84px,16vmin,130px); border-radius:50%; border:0; cursor:pointer;
+          background:linear-gradient(135deg,#4fe3ff,#7aa8ff); box-shadow:0 0 0 10px rgba(79,227,255,.18), 0 0 50px rgba(79,227,255,.6);
+          display:inline-grid; place-items:center; animation:pulse 1.8s ease-in-out infinite; }
+  #play svg { width:42%; height:42%; margin-left:8%; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 20px rgba(79,227,255,.08), 0 0 70px rgba(79,227,255,.8); } }
+  #start p { color:#c8d0f0; font-size:clamp(14px,2.4vmin,20px); margin:1.2em 0 0; }
+  #start .home { display:inline-block; margin-top:1.4em; color:#9aa6d6; font-size:15px; }
+  /* แถบควบคุม */
+  #bar { position:fixed; left:0; right:0; bottom:0; z-index:5; display:flex; align-items:center; gap:12px; padding:10px max(14px,2vw) calc(10px + env(safe-area-inset-bottom));
+         background:linear-gradient(transparent, rgba(0,0,0,.75)); transition:opacity .4s; }
+  #bar.hide { opacity:0; pointer-events:none; }
+  #bar button, #bar a { font:inherit; font-size:15px; color:#fff; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.25);
+         border-radius:10px; padding:7px 12px; cursor:pointer; text-decoration:none; white-space:nowrap; }
+  #prog { flex:1; height:8px; border-radius:99px; background:rgba(255,255,255,.2); cursor:pointer; position:relative; }
+  #prog i { position:absolute; left:0; top:0; bottom:0; border-radius:99px; background:linear-gradient(90deg,#4fe3ff,#ff6ad5); }
+  #time { font-size:14px; color:#cfd6f5; min-width:84px; text-align:right; }
+  @media (max-width:560px) { #bar .opt { display:none; } #count { right:-2%; top:auto; bottom:-18%; transform:none; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="shots"></div>
+  <div id="tint"></div><div id="flash"></div><div id="vign"></div>
+  <div id="meter" class="ui">มาตรวัดสมดุลดาว <b id="meterV">100%</b></div>
+  <div id="tag" class="ui">ผลึกสมดุล 100 ชิ้น = พลังงาน 100%</div>
+  <div id="big" class="ui"></div>
+  <div id="place" class="ui"></div>
+  <div id="quiz" class="ui">
+    <div class="q">ถ้าคริสตัลสว่าง 35 ช่อง จาก 100 ช่อง คิดเป็นกี่เปอร์เซ็นต์?</div>
+    <div style="position:relative;display:inline-block"><div id="grid"></div><div id="count"></div></div>
+    <div id="answer"><span class="frac"><span>35</span><span>100</span></span><span>=</span><span class="pc">35%</span></div>
+    <span id="hint" class="ui">ครูกดหยุดชั่วคราว ให้เพื่อน ๆ ช่วยกันคิดก่อนได้</span>
+  </div>
+  <div id="title" class="ui"><h1>STEAM QUEST</h1><h2>ภารกิจกู้จักรวาลร้อยละ</h2></div>
+  <div id="endbtns" class="ui">
+    <a class="btn" href="../ep01/">เริ่มภารกิจ ตอนที่ 1</a>
+    <button class="btn alt" type="button" id="again">ดูอีกครั้ง</button>
+    <a class="btn alt" href="../">กลับหน้าแรก</a>
+  </div>
+  <div id="sub" class="ui"></div>
+</div>
+
+<div id="start">
+  <div>
+    <h1>STEAM QUEST</h1>
+    <h2>ภารกิจกู้จักรวาลร้อยละ</h2>
+    <button id="play" type="button" aria-label="เล่นตัวอย่าง"><svg viewBox="0 0 24 24"><path d="M5 3l16 9-16 9z" fill="#06122b"/></svg></button>
+    <p id="loadMsg">กำลังโหลดเสียง...</p>
+    <a class="home" href="../" onclick="event.stopPropagation()">← กลับหน้าแรก</a>
+  </div>
+</div>
+
+<div id="bar" class="hide">
+  <button id="bPlay" type="button">หยุด</button>
+  <div id="prog"><i id="progI"></i></div>
+  <span id="time">0:00 / 1:28</span>
+  <button id="bSkip" type="button" class="opt">ข้าม</button>
+  <a href="../">ออก</a>
+</div>
+
+<script>
+'use strict';
+// ====== เส้นเวลา (วินาที) ======
+var SHOTS = [
+  { id: 'core',    from: 0,    to: 16.4, o: [.5, .2],   s: [1, 1.12],   fx: 'core' },
+  { id: 'red',     from: 15.8, to: 20.1, o: [.5, .4],   s: [1.12, 1],   fx: 'embers' },
+  { id: 'dark',    from: 19.7, to: 22.8, o: [.5, .55],  s: [1, 1.08] },
+  { id: 'damage',  from: 22.4, to: 25.2, o: [.5, .5],   s: [1.14, 1] },
+  { id: 'school',  from: 24.8, to: 29.9, o: [.5, .45],  s: [1, 1.15] },
+  { id: 'door',    from: 29.5, to: 41.0, o: [.5, .47],  s: [1, 1.22],   fx: 'grid' },
+  { id: 'lab',     from: 40.7, to: 43.5, o: [.5, .5],   s: [1.15, 1],   place: 'ห้องแล็บเติมพลังงาน' },
+  { id: 'space',   from: 43.2, to: 46.0, o: [.3, .5],   s: [1, 1.15],   place: 'ข้ามอวกาศ' },
+  { id: 'planet',  from: 45.7, to: 48.5, o: [.5, .5],   s: [1, 1.12],   place: 'ดาวตลาด' },
+  { id: 'market',  from: 48.2, to: 51.0, o: [.5, .6],   s: [1.12, 1],   place: 'ตลาดไซเบอร์' },
+  { id: 'station', from: 50.7, to: 54.1, o: [.5, .5],   s: [1, 1.15],   place: 'สถานีการค้าอวกาศ' },
+  { id: 'zero',    from: 53.8, to: 63.9, o: [.776, .17], s: [1, 1.7],   fx: 'zero' },
+  { id: 'dark',    key: 'q', from: 63.5, to: 82.5, o: [.5, .5], s: [1.06, 1.06], blur: true },
+  { id: 'title',   from: 82.2, to: 999,  o: [.5, .55],  s: [1.14, 1] }
+];
+var CUES = [
+  { a: 'n1', at: .3,   who: '',          parts: [[0, 'ณ สุดขอบจักรวาล มีดาวดวงหนึ่งชื่อว่า ดาวร้อยละ...'], [5.4, 'ผลึกสมดุล 100 ชิ้น ส่องแสงให้ทุกเมืองอย่างยุติธรรม']] },
+  { a: 'n2', at: 12.7, who: '',          parts: [[0, 'จนกระทั่งคืนหนึ่ง...'], [1.6, 'จนกระทั่งคืนหนึ่ง... ผลึกทั้ง 100 ชิ้น แตกกระจาย']] },
+  { a: 'n3', at: 19.9, who: '',          parts: [[0, 'ไฟดับ ราคาสินค้าเพี้ยน ทุกเมืองค่อย ๆ มืดลง']] },
+  { a: 'n4', at: 24.9, who: '',          parts: [[0, 'หนึ่งปีต่อมา ที่โลกมนุษย์...'], [3.6, 'ประตูเก่าในห้องเก็บของโรงเรียน เริ่มส่องแสง']] },
+  { a: 'p1', at: 32.9, who: 'เพอร์ซี่',   parts: [[0, 'ผู้พิทักษ์ร้อยละ!'], [1.8, 'ประตูมิติจะเปิดได้ เมื่อจุดไฟคริสตัลให้ตรงรหัสเท่านั้น']] },
+  { a: 'k1', at: 41.0, who: 'ไค',        parts: [[0, 'ร้อยละเหรอ? ง่ายจะตาย!... มั้งนะ']] },
+  { a: 'n5', at: 47.0, who: '',          parts: [[0, '8 ภารกิจ ข้ามจักรวาล ไขรหัส กู้พลังงาน ด้วยพลังของร้อยละ']] },
+  { a: 'n6', at: 54.2, who: '',          parts: [[0, 'แต่ใครกันที่อยู่เบื้องหลังคืนผลึกแตก...']] },
+  { a: 'p2', at: 58.3, who: 'เพอร์ซี่',   parts: [[0, '...ซีโร่...']] },
+  { a: 'l1', at: 59.6, who: 'ไลรา',      parts: [[0, 'แล้วพ่อ... อยู่ที่ไหน']] },
+  { a: 'n7', at: 63.8, who: '',          parts: [[0, 'ถ้าคริสตัลสว่าง 35 ช่อง จาก 100 ช่อง...'], [6.2, 'คิดเป็นกี่เปอร์เซ็นต์?']] },
+  { a: 'p3', at: 76.6, who: 'เพอร์ซี่',   parts: [[0, 'ถูกต้อง! 35 ส่วน จาก 100 ส่วน คือ 35%']] },
+  { a: 'n8', at: 82.6, who: '',          parts: [[0, 'STEAM QUEST... ภารกิจกู้จักรวาลร้อยละ']] }
+];
+var DUR_V = { n1: 12.05, n2: 7.06, n3: 4.9, n4: 7.78, n5: 5.09, n6: 3.48, n7: 8.59, n8: 4.1, p1: 7.78, p2: .79, p3: 5.52, k1: 5.23, l1: 3.77 };
+var WHO_COL = { 'เพอร์ซี่': '#4fe3ff', 'ไค': '#ffb454', 'ไลรา': '#ff6ad5' };
+var T_BOOM = 14.0, END = 87.8, IW = 1536, IH = 1024;
+
+var $ = function (id) { return document.getElementById(id); };
+var music = new Audio(); music.preload = 'auto';
+var voices = {};
+CUES.forEach(function (c) { var a = new Audio(); a.preload = 'auto'; voices[c.a] = a; c.dur = DUR_V[c.a]; });
+// โหลดเสียงทั้งหมดเก็บในหน่วยความจำก่อน เพื่อให้กดข้ามหรือเลื่อนเวลาได้ทุกเครื่อง
+var ready = false;
+(function loadAudio() {
+  var list = [['music', music]].concat(Object.keys(voices).map(function (k) { return [k, voices[k]]; })), left = list.length;
+  function done() { if (--left === 0) { ready = true; $('loadMsg').textContent = 'ดูตัวอย่าง 1 นาทีครึ่ง · เปิดเสียงด้วยนะ'; } }
+  list.forEach(function (it) {
+    var url = 'audio/' + it[0] + '.mp3';
+    fetch(url).then(function (r) { if (!r.ok) throw 0; return r.blob(); })
+      .then(function (b) { it[1].src = URL.createObjectURL(b); }, function () { it[1].src = url; })
+      .then(done);
+  });
+  setTimeout(function () { if (!ready) { list.forEach(function (it) { if (!it[1].src) it[1].src = 'audio/' + it[0] + '.mp3'; }); ready = true; } }, 15000);
+})();
+
+// ====== สร้างภาพ ======
+var shotEls = SHOTS.map(function (s) {
+  var d = document.createElement('div'); d.className = 'shot';
+  var kb = document.createElement('div'); kb.className = 'kb';
+  kb.style.transformOrigin = (s.o[0] * 100) + '% ' + (s.o[1] * 100) + '%';
+  var img = new Image(); img.src = 'img/' + s.id + '.webp'; img.alt = '';
+  if (s.blur) img.style.filter = 'blur(10px) brightness(.45) saturate(1.2)';
+  kb.appendChild(img);
+  if (s.fx) { var cv = document.createElement('canvas'); cv.width = 768; cv.height = 512; kb.appendChild(cv); s.cv = cv; s.cx = cv.getContext('2d'); }
+  d.appendChild(kb); $('shots').appendChild(d); s.el = d; s.kb = kb; s.img = img;
+  return d;
+});
+for (var i = 0; i < 100; i++) $('grid').appendChild(document.createElement('i'));
+var cells = $('grid').children;
+
+function layout() {
+  var W = innerWidth, H = innerHeight, sc = Math.max(W / IW, H / IH);
+  shotEls.forEach(function (d) { d.style.width = IW * sc + 'px'; d.style.height = IH * sc + 'px'; d.style.marginLeft = -IW * sc / 2 + 'px'; d.style.marginTop = -IH * sc / 2 + 'px'; });
+}
+addEventListener('resize', layout); layout();
+
+// ====== ตัวช่วย ======
+function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+function ease(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+function rnd(i) { var x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+function on(id, v) { $(id).classList.toggle('on', !!v); }
+
+// ====== เอฟเฟกต์บนภาพ (พิกัดภาพ 768×512) ======
+function fxCore(c, t) {
+  c.clearRect(0, 0, 768, 512);
+  var cx = 384, cy = 102, rx = 260, ry = 64;
+  for (var i = 0; i < 100; i++) {
+    var a = i / 100 * Math.PI * 2, x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
+    if (t < T_BOOM) {
+      var tw = .5 + .5 * Math.sin(t * 3 + i * 1.7);
+      if (t > 4 && tw > .82) { c.fillStyle = 'rgba(255,240,200,' + (tw - .8) * 4 + ')'; c.beginPath(); c.arc(x, y, 3.5, 0, 7); c.fill(); }
+    } else {
+      var dt = t - T_BOOM, sp = 60 + rnd(i) * 140, ang = a + (rnd(i + 9) - .5) * 1.2;
+      var px = x + Math.cos(ang) * sp * dt, py = y + Math.sin(ang) * sp * .6 * dt + 40 * dt * dt;
+      var al = clamp(1 - dt / 2.2, 0, 1); if (al <= 0) continue;
+      c.save(); c.translate(px, py); c.rotate(dt * (rnd(i + 3) * 6 - 3));
+      c.fillStyle = 'rgba(' + (200 + rnd(i + 5) * 55 | 0) + ',' + (190 + rnd(i + 6) * 60 | 0) + ',255,' + al + ')';
+      c.shadowColor = '#b8f'; c.shadowBlur = 8;
+      c.beginPath(); c.moveTo(0, -6); c.lineTo(3, 0); c.lineTo(0, 6); c.lineTo(-3, 0); c.closePath(); c.fill(); c.restore();
+    }
+  }
+}
+function fxEmbers(c, t) {
+  c.clearRect(0, 0, 768, 512);
+  for (var i = 0; i < 70; i++) {
+    var p = (t * (12 + rnd(i) * 26) + rnd(i + 1) * 540) % 540 - 20, x = rnd(i + 2) * 768 + Math.sin(t + i) * 12;
+    c.fillStyle = 'rgba(255,' + (120 + rnd(i + 4) * 100 | 0) + ',180,' + (.35 + rnd(i + 3) * .5) + ')';
+    c.beginPath(); c.moveTo(x, p - 5); c.lineTo(x + 2.5, p); c.lineTo(x, p + 5); c.lineTo(x - 2.5, p); c.fill();
+  }
+}
+function fxGrid(c, t) {
+  c.clearRect(0, 0, 768, 512);
+  var side = 210, x0 = 384 - side / 2, y0 = 240 - side / 2, cs = side / 10;
+  var lit = Math.floor(clamp((t - 33.2) / 6.8, 0, 1) * 100), show = clamp((t - 30.5) / 1.5, 0, 1);
+  if (show <= 0) return;
+  c.save(); c.globalAlpha = show;
+  for (var r = 0; r < 10; r++) for (var k = 0; k < 10; k++) {
+    var n = r * 10 + k, on = n < lit;
+    c.fillStyle = on ? 'rgba(120,240,255,.85)' : 'rgba(120,200,255,.14)';
+    c.shadowColor = on ? '#4fe3ff' : 'transparent'; c.shadowBlur = on ? 10 : 0;
+    c.fillRect(x0 + k * cs + 1.5, y0 + r * cs + 1.5, cs - 3, cs - 3);
+  }
+  c.restore();
+}
+function fxZero(c, t) {
+  c.clearRect(0, 0, 768, 512);
+  if (t < 58.1) return;
+  var k = clamp((t - 58.1) / .4, 0, 1) * (.75 + .25 * Math.sin((t - 58.1) * 5));
+  var g = c.createRadialGradient(597, 88, 0, 597, 88, 26);
+  g.addColorStop(0, 'rgba(120,250,255,' + .95 * k + ')'); g.addColorStop(.4, 'rgba(79,227,255,' + .5 * k + ')'); g.addColorStop(1, 'rgba(79,227,255,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(597, 88, 26, 0, 7); c.fill();
+}
+var FX = { core: fxCore, embers: fxEmbers, grid: fxGrid, zero: fxZero };
+
+// ====== วาดหนึ่งเฟรมจากเวลา t ======
+var lastSub = '';
+function render(t) {
+  SHOTS.forEach(function (s) {
+    var fin = s.from === 0 ? 1 : ease((t - s.from) / .5), fout = s.to > 900 ? 1 : 1 - ease((t - (s.to - .5)) / .5);
+    var op = (t < s.from || t > s.to) ? 0 : Math.min(fin, fout);
+    s.el.style.opacity = op;
+    s.el.style.visibility = op > 0 ? 'visible' : 'hidden';
+    if (op <= 0) return;
+    var span = s.to > 900 ? 6 : s.to - s.from, p = ease((t - s.from) / span);
+    var sc = s.s[0] + (s.s[1] - s.s[0]) * p, sx = 0, sy = 0;
+    if (s.id === 'core' && t > T_BOOM && t < T_BOOM + 1.6) { var a = (1 - (t - T_BOOM) / 1.6) * 14; sx = Math.sin(t * 90) * a; sy = Math.cos(t * 77) * a; }
+    s.kb.style.transform = 'translate(' + sx + 'px,' + sy + 'px) scale(' + sc + ')';
+    if (s.id === 'core') s.img.style.filter = t > T_BOOM ? 'brightness(' + (1 - .5 * ease((t - T_BOOM) / 1.5)) + ') saturate(.8)' : '';
+    if (s.fx) FX[s.fx](s.cx, t);
+  });
+  // แสงวาบ จอแดง
+  $('flash').style.opacity = t >= T_BOOM && t < T_BOOM + .9 ? (1 - (t - T_BOOM) / .9) * .9 : 0;
+  $('tint').style.opacity = t > T_BOOM && t < 20.3 ? .45 * ease((t - T_BOOM) / .8) * (1 - ease((t - 19.6) / .7)) : 0;
+  // มาตรวัด
+  var mv = t < T_BOOM ? 100 : Math.round(100 * (1 - ease((t - T_BOOM) / 5)));
+  $('meterV').textContent = mv + '%'; on('meter', t > 12.8 && t < 21);
+  on('tag', t > 6.2 && t < 12.4);
+  // ข้อความใหญ่
+  var big = t > 25.3 && t < 29.4 ? 'หนึ่งปีต่อมา...<br>โลกมนุษย์' : t > 50.4 && t < 53.8 ? '8 ภารกิจ ข้ามจักรวาล' : '';
+  if ($('big').innerHTML !== big && big) $('big').innerHTML = big; on('big', !!big);
+  var pl = ''; SHOTS.forEach(function (s) { if (s.place && t > s.from + .3 && t < s.to - .4) pl = s.place; });
+  if (pl) $('place').textContent = pl; on('place', !!pl);
+  // คำถาม
+  on('quiz', t > 64.2 && t < 82.3);
+  var lit = Math.floor(clamp((t - 65.6) / 4.6, 0, 1) * 35);
+  for (var i = 0; i < 100; i++) cells[i].classList.toggle('lit', i < lit);
+  var cd = t >= 72.5 && t < 76.5 ? String(4 - Math.floor(t - 72.5)) : '';
+  if ($('count').textContent !== cd) $('count').textContent = cd;
+  on('answer', t >= 76.5); on('hint', t >= 72.5 && t < 76.5);
+  // ชื่อเรื่อง ปุ่มท้าย
+  on('title', t > 82.5); on('endbtns', t > 86.6);
+  // ซับไตเติล
+  var sub = '';
+  CUES.forEach(function (c) {
+    if (t >= c.at && t < c.at + c.dur + .25) {
+      var txt = ''; c.parts.forEach(function (pt) { if (t - c.at >= pt[0]) txt = pt[1]; });
+      sub = (c.who ? '<span class="who" style="color:' + WHO_COL[c.who] + '">' + c.who + ':</span>' : '') + txt;
+    }
+  });
+  if (sub !== lastSub) { $('sub').innerHTML = sub; lastSub = sub; }
+  on('sub', !!sub && t < 82.4);
+  // แถบเวลา
+  $('progI').style.width = clamp(t / END, 0, 1) * 100 + '%';
+  $('time').textContent = fmt(t) + ' / ' + fmt(END);
+}
+function fmt(t) { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); }
+
+// ====== เสียง: เพลงเป็นนาฬิกาหลัก เสียงพากย์ตามเวลา ======
+var playing = false, tNow = 0, duck = 1;
+function syncVoices(t) {
+  var speaking = false;
+  CUES.forEach(function (c) {
+    var v = voices[c.a], want = playing && t >= c.at && t < c.at + c.dur;
+    if (t >= c.at - .2 && t < c.at + c.dur + .3) speaking = true;
+    if (want) {
+      if (v.paused) { try { v.currentTime = t - c.at; } catch (e) {} v.play().catch(function () {}); }
+      else if (Math.abs(v.currentTime - (t - c.at)) > .35) { try { v.currentTime = t - c.at; } catch (e) {} }
+    } else if (!v.paused) v.pause();
+  });
+  duck += ((speaking ? .42 : 1) - duck) * .12;
+  music.volume = clamp(duck, 0, 1);
+}
+function loop() {
+  if (playing) { tNow = music.ended ? END : music.currentTime; if (tNow >= END - .05) { tNow = END; } }
+  render(tNow); syncVoices(tNow);
+  requestAnimationFrame(loop);
+}
+function play() {
+  playing = true; $('bPlay').textContent = 'หยุด';
+  if (tNow < END - .1) music.play().catch(function () {});
+}
+function pause() { playing = false; music.pause(); $('bPlay').textContent = 'เล่นต่อ'; syncVoices(tNow); }
+function seek(t) {
+  tNow = clamp(t, 0, END);
+  try { music.currentTime = Math.min(tNow, END - .05); } catch (e) {}
+  CUES.forEach(function (c) { voices[c.a].pause(); });
+  if (playing && tNow < END - .1) music.play().catch(function () {});
+}
+music.addEventListener('ended', function () { tNow = END; playing = false; $('bPlay').textContent = 'เล่นอีกครั้ง'; });
+
+// ปลดล็อกเสียงทุกไฟล์ในการแตะครั้งแรก (มือถือและแว่น)
+function unlockAll() {
+  Object.keys(voices).forEach(function (k) {
+    var v = voices[k]; v.muted = true;
+    v.play().then(function () { v.pause(); v.currentTime = 0; v.muted = false; }).catch(function () { v.muted = false; });
+  });
+}
+$('start').addEventListener('click', function () {
+  if (!ready) { $('loadMsg').textContent = 'กำลังโหลดเสียง รอสักครู่แล้วกดอีกครั้ง'; return; }
+  unlockAll(); $('start').style.display = 'none'; seek(0); play(); showBar();
+});
+$('bPlay').onclick = function () { if (tNow >= END - .1) { seek(0); play(); } else if (playing) pause(); else play(); };
+$('bSkip').onclick = function () { seek(82.2); if (!playing) play(); };
+$('again').onclick = function () { seek(0); play(); };
+$('prog').addEventListener('click', function (e) { var r = this.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * END); });
+addEventListener('keydown', function (e) { if (e.code === 'Space' && $('start').style.display === 'none') { e.preventDefault(); $('bPlay').click(); } });
+var hideT;
+function showBar() { $('bar').classList.remove('hide'); clearTimeout(hideT); hideT = setTimeout(function () { if (playing) $('bar').classList.add('hide'); }, 2600); }
+['mousemove', 'touchstart', 'click'].forEach(function (ev) { addEventListener(ev, function () { if ($('start').style.display === 'none') showBar(); }, { passive: true }); });
+document.addEventListener('visibilitychange', function () { if (document.hidden && playing) pause(); });
+
+// สำหรับทดสอบ: ?t=30 แสดงภาพนิ่ง ณ วินาทีที่ 30 ไม่เล่นเสียง
+var qt = new URLSearchParams(location.search).get('t');
+if (qt !== null) { $('start').style.display = 'none'; tNow = parseFloat(qt) || 0; }
+window.TR = { seek: function (t) { tNow = t; render(t); }, t: function () { return tNow; }, END: END };
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
