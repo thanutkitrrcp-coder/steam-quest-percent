@@ -1,0 +1,194 @@
+/* STEAM QUEST · unlock.js — ระบบล็อกตอน (ใช้ไฟล์เดียวกันทั้งหน้าแรกและทุก EP)
+ * ผู้ดูแล: Claude
+ * - EP01 เปิดเสมอ · EP ถัดไปเปิดเมื่อผ่านตอนก่อนหน้า (ผ่าน 5 จาก 6 ด่าน)
+ * - ผลการผ่านดูจาก 2 ที่: ในเครื่อง (sq_progress_<ห้อง-เลขที่>) และ Google Sheet (Code.gs v2.9.0 ขึ้นไป)
+ *   เด็กสลับแว่นได้ เพราะเครื่องใหม่จะถามชีตแล้วจำไว้ในเครื่อง
+ * - ครูใส่รหัสที่หน้าแรก เพื่อปลดล็อกทุกตอนบนเครื่องนั้นชั่วคราว
+ * - ถ้าวางไฟล์นี้ใน EP (มี CFG และ begin) จะครอบปุ่มเริ่มเล่นให้ตรวจสิทธิ์ก่อน
+ */
+'use strict';
+
+var SQUnlock = {
+  // แก้รหัสครูได้ที่บรรทัดนี้ (ต้องแก้ทุกไฟล์ unlock.js ให้ตรงกัน: hub/ และ epXX/js/)
+  TEACHER_CODE: '7319',
+  TEACHER_HOURS: 4,
+  URL: 'https://script.google.com/macros/s/AKfycbw5JmqcCTX0XMxvlMxjEv2xXyJSfOQcRXGcLFjZUX0Sxd7TdfotFkC56jWs-GVHjLrXng/exec',
+  cache: {},
+
+  url: function () {
+    // ใน EP ใช้ค่าจาก config.js (ชุดทดสอบตั้งเป็น '' จึงไม่ติดต่อชีตจริง)
+    if (typeof CFG !== 'undefined' && CFG && CFG.APPS_SCRIPT_URL !== undefined) return CFG.APPS_SCRIPT_URL;
+    return this.URL;
+  },
+  num: function (ep) { return parseInt(String(ep).replace(/\D/g, ''), 10) || 0; },
+  epId: function (n) { return 'EP' + ('0' + n).slice(-2); },
+  prevOf: function (ep) { return this.epId(this.num(ep) - 1); },
+
+  // ---------- โหมดครู ----------
+  teacher: function () {
+    try { var t = JSON.parse(localStorage.getItem('sq_teacher') || 'null'); return !!(t && t.until > Date.now()); }
+    catch (e) { return false; }
+  },
+  teacherUntil: function () {
+    try { var t = JSON.parse(localStorage.getItem('sq_teacher') || 'null'); return t ? t.until : 0; } catch (e) { return 0; }
+  },
+  setTeacher: function (code) {
+    if (String(code).trim() !== this.TEACHER_CODE) return false;
+    try { localStorage.setItem('sq_teacher', JSON.stringify({ until: Date.now() + this.TEACHER_HOURS * 3600e3 })); } catch (e) {}
+    return true;
+  },
+  clearTeacher: function () { try { localStorage.removeItem('sq_teacher'); } catch (e) {} },
+
+  // ---------- ผลการผ่านในเครื่อง ----------
+  localPassed: function (sid) {
+    var out = {};
+    if (!sid) return out;
+    try {
+      var p = JSON.parse(localStorage.getItem('sq_progress_' + sid) || '{}') || {};
+      Object.keys(p).forEach(function (k) { if (/^EP\d\d$/.test(k) && p[k] && p[k].done) out[k] = true; });
+    } catch (e) {}
+    return out;
+  },
+  // จำผลจากชีตลงเครื่อง (ไม่แตะ EXP และการ์ดเบาะแสที่มีอยู่)
+  merge: function (sid, list) {
+    if (!sid || !list || !list.length) return;
+    try {
+      var key = 'sq_progress_' + sid, p = JSON.parse(localStorage.getItem(key) || '{}') || {};
+      list.forEach(function (ep) { p[ep] = p[ep] || {}; p[ep].done = true; });
+      localStorage.setItem(key, JSON.stringify(p));
+    } catch (e) {}
+  },
+  passed: function (sid) {
+    var out = this.localPassed(sid), c = this.cache[sid];
+    if (c && c.list) c.list.forEach(function (ep) { out[ep] = true; });
+    return out;
+  },
+
+  // ---------- เปิดหรือล็อก ----------
+  openLocal: function (sid, ep) {
+    var n = this.num(ep);
+    if (n <= 1 || this.teacher()) return true;
+    return !!this.passed(sid)[this.prevOf(ep)];
+  },
+  // ถามชีตว่าเด็กคนนี้ผ่าน EP ไหนแล้ว  cb(list | null)  null = ติดต่อไม่ได้
+  fetch: function (sid, cb) {
+    var self = this, url = this.url();
+    if (!sid || !url || typeof fetch !== 'function') return cb(null);
+    var c = this.cache[sid];
+    if (c && Date.now() - c.t < 60e3) return cb(c.list);
+    var done = false, timer = setTimeout(function () { if (!done) { done = true; cb(null); } }, 8000);
+    fetch(url + '?action=progress&sid=' + encodeURIComponent(sid), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (done) return; done = true; clearTimeout(timer);
+        if (!j || !j.ok || !Array.isArray(j.passed)) return cb(null);
+        self.cache[sid] = { t: Date.now(), list: j.passed };
+        self.merge(sid, j.passed);
+        cb(j.passed);
+      })
+      .catch(function () { if (!done) { done = true; clearTimeout(timer); cb(null); } });
+  },
+  // cb('open' | 'locked' | 'offline')
+  check: function (sid, ep, cb) {
+    var self = this;
+    if (this.openLocal(sid, ep)) return cb('open');
+    if (!sid) return cb('locked');
+    this.fetch(sid, function (list) {
+      if (self.openLocal(sid, ep)) return cb('open');
+      cb(list ? 'locked' : 'offline');
+    });
+  },
+  lockText: function (ep, st) {
+    var prev = this.prevOf(ep);
+    if (st === 'offline') return 'ตรวจไม่ได้ว่าผ่าน ' + prev + ' แล้วหรือยัง เพราะต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง หรือให้ครูปลดล็อกที่หน้าแรก';
+    return 'ตอนนี้ยังล็อกอยู่ ต้องผ่าน ' + prev + ' ก่อน (ผ่านอย่างน้อย 5 จาก 6 ด่าน)';
+  }
+};
+
+// =====================================================================
+// ส่วนของ EP: ตรวจสิทธิ์ก่อนเริ่มเล่น (หน้าแรกไม่มี begin จึงข้ามส่วนนี้)
+// =====================================================================
+(function () {
+  if (typeof CFG === 'undefined' || typeof begin !== 'function') return;
+  var origBegin = begin, ep = CFG.EP, msgEl = null, lastSid = null, lastSt = null;
+
+  function el(id) { return document.getElementById(id); }
+  function loginSid() {
+    var r = el('room'), n = el('no');
+    if (!r || !n) return '';
+    var room = r.value.trim(), no = n.value.trim();
+    if (!/^\d{3,4}$/.test(room) || !/^\d{1,2}$/.test(no)) return '';
+    return room + '-' + ('0' + no).slice(-2);
+  }
+  function showMsg(text, kind) {
+    if (!msgEl) {
+      var card = document.querySelector('#overlay .card');
+      if (!card) return;
+      msgEl = document.createElement('p');
+      msgEl.id = 'lockMsg';
+      msgEl.setAttribute('role', 'status');
+      msgEl.style.cssText = 'margin:10px 0 4px;padding:10px 12px;border-radius:10px;font-size:14px;line-height:1.5;';
+      var first = el('btnVR') || el('btn2D');
+      card.insertBefore(msgEl, first);
+    }
+    if (!text) { msgEl.style.display = 'none'; return; }
+    var col = kind === 'ok' ? '#5BE3A8' : kind === 'wait' ? '#4FE3FF' : '#FFB454';
+    msgEl.style.display = 'block';
+    msgEl.style.border = '1.5px solid ' + col;
+    msgEl.style.color = col;
+    msgEl.style.background = 'rgba(0,0,0,.25)';
+    msgEl.textContent = text;
+  }
+  function render(sid, st) {
+    lastSid = sid; lastSt = st;
+    if (SQUnlock.num(ep) <= 1) return showMsg('');
+    if (SQUnlock.teacher()) return showMsg('โหมดครู: ปลดล็อกทุกตอนบนเครื่องนี้', 'ok');
+    if (st === 'open') return showMsg('ปลดล็อกแล้ว เพราะผ่าน ' + SQUnlock.prevOf(ep) + ' แล้ว', 'ok');
+    if (st === 'wait') return showMsg('กำลังตรวจว่าผ่าน ' + SQUnlock.prevOf(ep) + ' แล้วหรือยัง...', 'wait');
+    if (!sid) return showMsg('ตอนนี้ล็อกอยู่ ใส่ห้องและเลขที่ เพื่อตรวจว่าผ่าน ' + SQUnlock.prevOf(ep) + ' แล้วหรือยัง', 'lock');
+    showMsg(SQUnlock.lockText(ep, st), 'lock');
+  }
+  function refresh() {
+    var sid = loginSid();
+    if (SQUnlock.openLocal(sid, ep)) return render(sid, 'open');
+    if (!sid) return render('', 'locked');
+    render(sid, 'wait');
+    SQUnlock.check(sid, ep, function (st) { if (loginSid() === sid) render(sid, st); });
+  }
+
+  begin = window.begin = function (mode, trial) {
+    var sid = loginSid();
+    if (SQUnlock.openLocal(sid, ep)) return origBegin(mode, trial);
+    // ยังไม่ใส่ห้อง/เลขที่ในโหมดปกติ: ให้เกมเดิมแจ้งเตือนตามปกติ
+    if (!sid && !trial) return origBegin(mode, trial);
+    if (!sid) { render('', 'locked'); toast('โหมดทดลองของตอนนี้ล็อกอยู่ ใส่ห้องและเลขที่ หรือให้ครูปลดล็อก'); return; }
+    if (lastSid === sid && lastSt === 'wait') { toast('กำลังตรวจสิทธิ์ รอสักครู่แล้วกดอีกครั้ง'); return; }
+    render(sid, 'wait');
+    SQUnlock.check(sid, ep, function (st) {
+      render(sid, st);
+      // เริ่มเกมต้องมาจากการกดปุ่ม (เสียงและ VR) จึงให้กดอีกครั้งเมื่อปลดล็อกแล้ว
+      if (st === 'open') toast('ปลดล็อกแล้ว กดปุ่มเริ่มอีกครั้งได้เลย');
+      else toast(SQUnlock.lockText(ep, st));
+    });
+  };
+
+  function addHomeLink() {
+    var card = document.querySelector('#overlay .card');
+    if (!card || el('homeLink')) return;
+    var a = document.createElement('a');
+    a.id = 'homeLink'; a.href = '../'; a.textContent = '← กลับหน้าแรก (เลือกตอน)';
+    a.style.cssText = 'display:block;text-align:center;margin-top:12px;color:#9AA6D6;font-size:14px;text-decoration:none;';
+    card.appendChild(a);
+  }
+
+  function init() {
+    addHomeLink();
+    ['room', 'no'].forEach(function (id) {
+      var i = el(id);
+      if (i) { i.addEventListener('change', refresh); i.addEventListener('blur', refresh); }
+    });
+    refresh();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 0); });
+  else setTimeout(init, 0);
+})();

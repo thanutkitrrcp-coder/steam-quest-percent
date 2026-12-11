@@ -63,6 +63,15 @@
 /:ep/js/config.js
   Cache-Control: no-cache
 
+/:ep/js/unlock.js
+  Cache-Control: no-cache
+
+/hub/unlock.js
+  Cache-Control: no-cache
+
+/hub/img/*
+  Cache-Control: public, max-age=604800
+
 /:ep/js/vendor/*
   Cache-Control: public, max-age=31536000, immutable
 

@@ -5,46 +5,276 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>STEAM QUEST: ภารกิจกู้จักรวาลร้อยละ</title>
 <link rel="icon" href="ep01/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0b1026; --card:#141b3d; --line:#2a3570; --text:#eef2ff; --muted:#9aa6d6; --cyan:#4fe3ff; --gold:#ffd166; }
+  :root {
+    --bg:#070b1f; --glass:rgba(16,22,56,.62); --line:rgba(120,150,255,.22); --text:#eef2ff; --muted:#a9b3dd;
+    --cyan:#4fe3ff; --pink:#ff6ad5; --gold:#ffd166; --mint:#5be3a8; --orange:#ffb454;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; min-height:100vh; font-family:"Sarabun","Noto Sans Thai",system-ui,sans-serif; color:var(--text);
-         background:radial-gradient(ellipse at 50% -10%, #263a8a 0%, var(--bg) 60%) fixed; }
-  header { text-align:center; padding:48px 20px 24px; }
-  .tag { display:inline-block; font-size:14px; letter-spacing:.08em; color:var(--cyan); border:1px solid var(--cyan);
-         border-radius:999px; padding:4px 14px; margin-bottom:14px; }
-  h1 { margin:0; font-size:clamp(28px,6vw,46px); line-height:1.25; }
-  h1 span { color:var(--gold); }
-  header p { color:var(--muted); font-size:18px; margin:12px 0 0; }
-  main { max-width:980px; margin:0 auto; padding:12px 20px 48px; display:grid; gap:16px;
-         grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); }
-  .ep { display:flex; flex-direction:column; gap:8px; background:var(--card); border:1px solid var(--line);
-        border-radius:18px; padding:22px; text-decoration:none; color:inherit; transition:transform .15s,border-color .15s; }
-  a.ep:hover, a.ep:focus-visible { transform:translateY(-3px); border-color:var(--cyan); outline:none; }
-  .num { font-size:14px; color:var(--cyan); font-weight:700; letter-spacing:.06em; }
-  .name { font-size:22px; font-weight:700; }
-  .go { margin-top:auto; padding-top:10px; font-weight:700; color:var(--gold); font-size:18px; }
-  .ep.soon { opacity:.45; }
-  .ep.soon .go { color:var(--muted); }
-  footer { text-align:center; color:var(--muted); font-size:14px; padding:0 20px 32px; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; min-height:100vh; font-family:"Prompt","Sarabun","Noto Sans Thai",system-ui,sans-serif; color:var(--text); background:var(--bg); }
+  /* พื้นหลัง: ภาพเมืองลอยฟ้าจาก EP01 + ม่านสีเข้ม + ดาวกะพริบ */
+  .sky { position:fixed; inset:0; z-index:-2; background:url(hub/img/bg.webp) center 30%/cover no-repeat; transform:scale(1.04); }
+  .sky::after { content:""; position:absolute; inset:0;
+    background:radial-gradient(ellipse at 50% 0%, rgba(40,60,160,.35) 0%, rgba(7,11,31,.78) 55%, rgba(7,11,31,.96) 100%); }
+  .stars { position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background-image:radial-gradient(1.5px 1.5px at 12% 18%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 72% 12%, #cfe 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 85% 40%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 30% 65%, #dff 50%, transparent 51%),
+      radial-gradient(1px 1px at 55% 30%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 8% 82%, #fde 50%, transparent 51%),
+      radial-gradient(1px 1px at 92% 78%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 45% 88%, #cef 50%, transparent 51%);
+    animation:twinkle 6s ease-in-out infinite alternate; opacity:.7; }
+  @keyframes twinkle { from { opacity:.35; } to { opacity:.85; } }
+
+  header { text-align:center; padding:44px 20px 18px; }
+  .tag { display:inline-block; font-size:14px; letter-spacing:.06em; color:var(--cyan); border:1px solid rgba(79,227,255,.6);
+         background:rgba(79,227,255,.08); border-radius:999px; padding:5px 16px; margin-bottom:16px; }
+  h1 { margin:0; font-weight:700; line-height:1.15; font-size:clamp(34px,7vw,64px); letter-spacing:.02em;
+       text-shadow:0 0 28px rgba(79,227,255,.35); }
+  h1 .th { display:block; font-size:.78em; margin-top:6px;
+       background:linear-gradient(90deg,#ffe29a,var(--gold) 40%,#ff9f6a); -webkit-background-clip:text; background-clip:text; color:transparent;
+       text-shadow:none; filter:drop-shadow(0 0 18px rgba(255,190,90,.35)); }
+  header p { color:var(--muted); font-size:17px; margin:14px 0 0; }
+
+  .wrap { max-width:1120px; margin:0 auto; padding:0 20px; }
+  /* แถบผู้เล่น */
+  .player { display:flex; flex-wrap:wrap; align-items:center; gap:14px 22px; margin:10px auto 26px; padding:16px 20px;
+            background:var(--glass); border:1px solid var(--line); border-radius:20px; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  .player form { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; }
+  .player label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  .player input { width:92px; font:inherit; font-size:18px; color:var(--text); background:rgba(0,0,0,.35); border:1px solid var(--line);
+                  border-radius:12px; padding:8px 12px; text-align:center; }
+  .player input:focus { outline:none; border-color:var(--cyan); box-shadow:0 0 0 3px rgba(79,227,255,.18); }
+  .btn { font:inherit; font-weight:600; font-size:16px; cursor:pointer; border:0; border-radius:12px; padding:10px 18px;
+         color:#06122b; background:linear-gradient(135deg,var(--cyan),#7aa8ff); box-shadow:0 6px 18px rgba(79,227,255,.25); }
+  .btn:hover { filter:brightness(1.08); }
+  .btn.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); box-shadow:none; }
+  .who { flex:1; min-width:240px; }
+  .who .name { font-weight:600; font-size:17px; }
+  .who .sub { color:var(--muted); font-size:14px; margin-top:2px; }
+  .meter { height:10px; border-radius:99px; background:rgba(255,255,255,.08); overflow:hidden; margin-top:8px; }
+  .meter i { display:block; height:100%; width:0; border-radius:99px; background:linear-gradient(90deg,var(--cyan),var(--pink));
+             box-shadow:0 0 12px rgba(255,106,213,.6); transition:width 1s ease; }
+
+  /* การ์ดตอน */
+  main { display:grid; gap:22px; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); padding-bottom:30px; }
+  .ep { position:relative; display:flex; flex-direction:column; overflow:hidden; border-radius:22px; text-decoration:none; color:inherit;
+        background:var(--glass); border:1px solid var(--line); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+        transition:transform .25s ease, border-color .25s, box-shadow .25s; min-height:330px; }
+  .ep .art { position:relative; aspect-ratio:16/9; overflow:hidden; }
+  .ep .art img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .6s ease, filter .3s; }
+  .ep .art::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(7,11,31,0) 45%, rgba(12,17,46,.95) 100%); }
+  .ep .no { position:absolute; left:14px; top:12px; z-index:1; font-size:13px; font-weight:600; letter-spacing:.05em;
+            padding:4px 12px; border-radius:99px; background:rgba(7,11,31,.7); border:1px solid rgba(79,227,255,.5); color:var(--cyan); }
+  .ep .chip { position:absolute; right:12px; top:12px; z-index:1; font-size:13px; font-weight:600; padding:4px 12px; border-radius:99px; }
+  .chip.done { background:rgba(91,227,168,.18); color:var(--mint); border:1px solid rgba(91,227,168,.6); }
+  .chip.next { background:var(--gold); color:#3a2400; }
+  .ep .body { padding:6px 20px 20px; display:flex; flex-direction:column; flex:1; }
+  .ep .title { font-size:22px; font-weight:700; line-height:1.3; }
+  .ep .topic { color:var(--muted); font-size:15px; margin-top:4px; }
+  .ep .go { margin-top:auto; padding-top:14px; display:flex; align-items:center; gap:8px; font-weight:600; font-size:17px; color:var(--gold); }
+  .ep .go span { transition:transform .25s; }
+  a.ep:hover, a.ep:focus-visible { transform:translateY(-6px); border-color:rgba(79,227,255,.8); outline:none;
+       box-shadow:0 14px 40px rgba(0,0,0,.45), 0 0 0 1px rgba(79,227,255,.35), 0 0 32px rgba(79,227,255,.25); }
+  a.ep:hover .art img, a.ep:focus-visible .art img { transform:scale(1.07); }
+  a.ep:hover .go span { transform:translateX(5px); }
+  .ep.is-next { border-color:rgba(255,209,102,.75); box-shadow:0 0 0 1px rgba(255,209,102,.35), 0 0 36px rgba(255,190,90,.25); }
+  .ep.is-next .go { color:#fff; }
+  /* ล็อก */
+  .ep.locked, .ep.soon { cursor:pointer; }
+  .ep.locked .art img, .ep.soon .art img { filter:grayscale(.85) brightness(.4) blur(2px); }
+  .ep.locked .title, .ep.soon .title { color:#c9d0ee; }
+  .ep.locked .go, .ep.soon .go { color:var(--muted); font-weight:500; font-size:15px; }
+  .lock { position:absolute; inset:0; z-index:1; display:grid; place-items:center; }
+  .lock b { width:62px; height:62px; border-radius:50%; display:grid; place-items:center; background:rgba(7,11,31,.65);
+            border:1.5px solid rgba(255,255,255,.35); box-shadow:0 0 24px rgba(0,0,0,.5); }
+  .lock svg { width:28px; height:28px; }
+  .ep.locked:hover .lock b { border-color:var(--orange); }
+  .ep.shake { animation:shake .4s; }
+  @keyframes shake { 20%,60% { transform:translateX(-6px); } 40%,80% { transform:translateX(6px); } }
+  .ep.unlocking .lock { animation:pop .7s ease forwards; }
+  @keyframes pop { 50% { transform:scale(1.25); opacity:1; } 100% { transform:scale(.4); opacity:0; } }
+
+  footer { text-align:center; color:var(--muted); font-size:14px; padding:6px 20px 40px; }
+  footer .btn { margin-top:12px; font-size:14px; padding:8px 14px; }
+  .teach-on { display:inline-block; margin-top:10px; color:var(--mint); }
+
+  #toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(20px); opacity:0; pointer-events:none;
+           max-width:min(560px,92vw); text-align:center; background:rgba(12,17,46,.96); border:1.5px solid var(--orange); color:#fff;
+           padding:12px 18px; border-radius:14px; font-size:16px; transition:.3s; z-index:20; }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  dialog { border:1px solid var(--line); border-radius:20px; background:#0d143a; color:var(--text); padding:24px; width:min(380px,92vw); }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  dialog h2 { margin:0 0 6px; font-size:20px; }
+  dialog p { color:var(--muted); font-size:14px; margin:0 0 14px; }
+  dialog input { width:100%; font:inherit; font-size:22px; letter-spacing:.3em; text-align:center; color:var(--text);
+                 background:rgba(0,0,0,.35); border:1px solid var(--line); border-radius:12px; padding:10px; }
+  dialog .row { display:flex; gap:10px; margin-top:14px; justify-content:flex-end; }
+  @media (max-width:640px) { header { padding-top:30px; } .ep { min-height:0; } main { grid-template-columns:1fr; } }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
+<div class="sky"></div><div class="stars"></div>
 <header>
   <div class="tag">คณิตศาสตร์ ป.5 · หน่วยที่ 5 ร้อยละ</div>
-  <h1>STEAM QUEST<br><span>ภารกิจกู้จักรวาลร้อยละ</span></h1>
-  <p>เลือกตอนที่ครูบอก แล้วกดเข้าเล่นได้เลย</p>
+  <h1>STEAM QUEST<span class="th">ภารกิจกู้จักรวาลร้อยละ</span></h1>
+  <p>เริ่มจากตอนที่ 1 ผ่านแต่ละตอนแล้วตอนต่อไปจะปลดล็อก</p>
 </header>
-<main>
-  <a class="ep" href="ep01/"><div class="num">ตอนที่ 1</div><div class="name">ประตูมิติร้อยช่อง</div><div class="go">เข้าเล่น →</div></a>
-  <a class="ep" href="ep02/"><div class="num">ตอนที่ 2</div><div class="name">ถอดรหัสลับพลังร้อยละ</div><div class="go">เข้าเล่น →</div></a>
-  <a class="ep" href="ep03/"><div class="num">ตอนที่ 3</div><div class="name">ห้องแล็บเติมพลังงาน</div><div class="go">เข้าเล่น →</div></a>
-  <a class="ep" href="ep04/"><div class="num">ตอนที่ 4</div><div class="name">ห้องนำร่องสู่ตะวันออก</div><div class="go">เข้าเล่น →</div></a>
-  <a class="ep" href="ep05/"><div class="num">ตอนที่ 5</div><div class="name">ตลาดไซเบอร์ลดกระหน่ำ</div><div class="go">เข้าเล่น →</div></a>
-  <a class="ep" href="ep06/"><div class="num">ตอนที่ 6</div><div class="name">สถานีการค้าอวกาศ</div><div class="go">เข้าเล่น →</div></a>
-  <div class="ep soon"><div class="num">ตอนที่ 7</div><div class="name">เร็ว ๆ นี้</div><div class="go">กำลังสร้าง</div></div>
-  <div class="ep soon"><div class="num">ตอนที่ 8</div><div class="name">เร็ว ๆ นี้</div><div class="go">กำลังสร้าง</div></div>
-</main>
-<footer>ใช้ได้ทั้งแว่น VR, แท็บเล็ต และคอมพิวเตอร์</footer>
+
+<div class="wrap">
+  <section class="player" aria-label="ผู้เล่น">
+    <form id="login" autocomplete="off">
+      <div><label for="room">ห้อง</label><input id="room" inputmode="numeric" placeholder="501" maxlength="4"></div>
+      <div><label for="no">เลขที่</label><input id="no" inputmode="numeric" placeholder="01" maxlength="2"></div>
+      <button class="btn" type="submit">ดูตอนของฉัน</button>
+    </form>
+    <div class="who">
+      <div class="name" id="whoName">ใส่ห้องและเลขที่ เพื่อดูตอนที่ปลดล็อกแล้ว</div>
+      <div class="sub" id="whoSub">ยังไม่ใส่ชื่อ เปิดได้เฉพาะตอนที่ 1</div>
+      <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+    </div>
+  </section>
+
+  <main id="eps"></main>
+</div>
+
+<footer>
+  ใช้ได้ทั้งแว่น VR, แท็บเล็ต และคอมพิวเตอร์<br>
+  <span id="teachOn" class="teach-on" hidden></span><br>
+  <button class="btn ghost" id="btnTeach" type="button">สำหรับครู</button>
+</footer>
+
+<dialog id="teachDlg">
+  <form method="dialog" id="teachForm">
+    <h2>โหมดครู</h2>
+    <p>ใส่รหัสครูเพื่อปลดล็อกทุกตอนบนเครื่องนี้ชั่วคราว 4 ชั่วโมง</p>
+    <input id="teachCode" type="password" inputmode="numeric" maxlength="8" placeholder="••••">
+    <div class="row">
+      <button class="btn ghost" value="cancel" type="button" id="teachCancel">ยกเลิก</button>
+      <button class="btn" type="submit">ปลดล็อก</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script src="hub/unlock.js"></script>
+<script>
+'use strict';
+// รายชื่อตอน: ready = เปิดให้เล่นแล้ว (EP07–08 รอไว้ก่อน)
+var EPS = [
+  { id: 'EP01', name: 'ประตูมิติร้อยช่อง',      topic: 'ความหมายของร้อยละ · ตาราง 100 ช่อง', ready: true },
+  { id: 'EP02', name: 'ถอดรหัสลับพลังร้อยละ',   topic: 'เศษส่วน ทศนิยม และร้อยละ',          ready: true },
+  { id: 'EP03', name: 'ห้องแล็บเติมพลังงาน',     topic: 'ร้อยละของจำนวน',                    ready: true },
+  { id: 'EP04', name: 'ห้องนำร่องสู่ตะวันออก',   topic: 'เป็นร้อยละเท่าใด',                   ready: true },
+  { id: 'EP05', name: 'ตลาดไซเบอร์ลดกระหน่ำ',   topic: 'ลดราคา',                            ready: true },
+  { id: 'EP06', name: 'สถานีการค้าอวกาศ',       topic: 'กำไรและขาดทุน',                      ready: true },
+  { id: 'EP07', name: 'ปฏิบัติการสองขั้นพิชิตรหัส', topic: 'โจทย์ปัญหาร้อยละ 2 ขั้นตอน',        ready: false },
+  { id: 'EP08', name: 'ภารกิจสุดท้าย',          topic: 'รวมพลังร้อยละกู้แกนดาว',              ready: false }
+];
+var LOCK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.3" fill="#fff"/></svg>';
+var $ = function (id) { return document.getElementById(id); };
+var SID = '', wasOpen = {};
+
+function readSaved() {
+  try { var s = JSON.parse(localStorage.getItem('sq_login') || 'null'); if (s) { $('room').value = s.room || ''; $('no').value = s.no || ''; } } catch (e) {}
+}
+function sidOf(room, no) {
+  room = String(room).trim(); no = String(no).trim();
+  if (!/^\d{3,4}$/.test(room) || !/^\d{1,2}$/.test(no)) return '';
+  return room + '-' + ('0' + no).slice(-2);
+}
+function toast(msg) {
+  var t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.tm); toast.tm = setTimeout(function () { t.classList.remove('show'); }, 3800);
+}
+
+function render(animate) {
+  var passed = SQUnlock.passed(SID), teacher = SQUnlock.teacher(), html = '', nextId = null;
+  EPS.forEach(function (ep) {
+    if (!nextId && ep.ready && !passed[ep.id] && SQUnlock.openLocal(SID, ep.id)) nextId = ep.id;
+  });
+  EPS.forEach(function (ep) {
+    var n = SQUnlock.num(ep.id), open = ep.ready && SQUnlock.openLocal(SID, ep.id), done = !!passed[ep.id];
+    var unlocking = animate && open && wasOpen[ep.id] === false;
+    var cls = 'ep' + (!ep.ready ? ' soon' : open ? '' : ' locked') + (ep.id === nextId && !teacher ? ' is-next' : '') + (unlocking ? ' unlocking' : '');
+    var chip = done ? '<span class="chip done">ผ่านแล้ว ✓</span>' : (ep.id === nextId && !teacher ? '<span class="chip next">ตอนต่อไป</span>' : '');
+    var go = !ep.ready ? 'เร็ว ๆ นี้ · กำลังสร้าง' : open ? (done ? 'เล่นอีกครั้ง <span>→</span>' : 'เข้าเล่น <span>→</span>') : 'ผ่านตอนที่ ' + (n - 1) + ' ก่อนจึงจะปลดล็อก';
+    var inner = '<div class="art"><img src="hub/img/' + ep.id.toLowerCase() + '.webp" alt="" loading="' + (n > 3 ? 'lazy' : 'eager') + '">' +
+      '<span class="no">ตอนที่ ' + n + '</span>' + chip + ((!open || !ep.ready || unlocking) ? '<div class="lock"><b>' + LOCK_SVG + '</b></div>' : '') + '</div>' +
+      '<div class="body"><div class="title">' + (ep.ready ? ep.name : 'เร็ว ๆ นี้') + '</div><div class="topic">' + ep.topic + '</div><div class="go">' + go + '</div></div>';
+    html += open
+      ? '<a class="' + cls + '" href="' + ep.id.toLowerCase() + '/" data-ep="' + ep.id + '">' + inner + '</a>'
+      : '<div class="' + cls + '" data-ep="' + ep.id + '" role="button" tabindex="0">' + inner + '</div>';
+    wasOpen[ep.id] = open;
+  });
+  $('eps').innerHTML = html;
+
+  var count = EPS.filter(function (e) { return passed[e.id]; }).length, bal = 0;
+  try { bal = (JSON.parse(localStorage.getItem('sq_progress_' + SID) || '{}') || {}).balance || 0; } catch (e) {}
+  bal = Math.max(bal, count * 5);
+  if (SID) {
+    var p = SID.split('-');
+    $('whoName').textContent = 'ห้อง ' + p[0] + ' เลขที่ ' + p[1];
+    $('whoSub').textContent = count ? 'ผ่านแล้ว ' + count + ' ตอน · มาตรวัดสมดุลดาว ' + bal + '%' : 'ยังไม่ผ่านตอนไหน เริ่มที่ตอนที่ 1 ได้เลย';
+  }
+  $('meter').style.width = Math.min(100, bal) + '%';
+  var on = $('teachOn');
+  if (teacher) {
+    var d = new Date(SQUnlock.teacherUntil());
+    on.hidden = false; on.textContent = 'โหมดครูเปิดอยู่ ปลดล็อกทุกตอนถึง ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ' น.';
+    $('btnTeach').textContent = 'ปิดโหมดครู (ล็อกคืน)';
+  } else { on.hidden = true; $('btnTeach').textContent = 'สำหรับครู'; }
+}
+
+function lookup() {
+  if (!SID) return render(false);
+  $('whoSub').textContent = 'กำลังตรวจตอนที่ผ่านแล้ว...';
+  SQUnlock.fetch(SID, function (list) {
+    render(true);
+    if (list === null) $('whoSub').textContent += ' (ต่อชีตไม่ได้ ใช้ข้อมูลในเครื่องนี้)';
+  });
+}
+
+$('login').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var sid = sidOf($('room').value, $('no').value);
+  if (!sid) { toast('ใส่ห้อง (เช่น 501) และเลขที่ (เช่น 01) ก่อนนะ'); return; }
+  var prev = {}; try { prev = JSON.parse(localStorage.getItem('sq_login') || '{}') || {}; } catch (err) {}
+  try { localStorage.setItem('sq_login', JSON.stringify({ room: $('room').value.trim(), no: $('no').value.trim(), hs: prev.hs || '' })); } catch (err) {}
+  SID = sid; lookup();
+});
+
+$('eps').addEventListener('click', function (e) {
+  var card = e.target.closest('.ep');
+  if (!card || card.tagName === 'A') return;
+  var ep = EPS.filter(function (x) { return x.id === card.dataset.ep; })[0];
+  card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+  if (!ep.ready) return toast('ตอนที่ ' + SQUnlock.num(ep.id) + ' กำลังสร้าง เร็ว ๆ นี้');
+  toast(SID ? 'ตอนที่ ' + SQUnlock.num(ep.id) + ' ยังล็อกอยู่ ต้องผ่านตอนที่ ' + (SQUnlock.num(ep.id) - 1) + ' ก่อน'
+            : 'ใส่ห้องและเลขที่ด้านบน เพื่อดูว่าปลดล็อกตอนไหนแล้ว');
+});
+$('eps').addEventListener('keydown', function (e) {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('ep') && e.target.tagName !== 'A') { e.preventDefault(); e.target.click(); }
+});
+
+$('btnTeach').onclick = function () {
+  if (SQUnlock.teacher()) { SQUnlock.clearTeacher(); render(false); toast('ปิดโหมดครูแล้ว ตอนต่าง ๆ กลับมาล็อกตามเดิม'); return; }
+  $('teachCode').value = ''; $('teachDlg').showModal();
+};
+$('teachCancel').onclick = function () { $('teachDlg').close(); };
+$('teachForm').addEventListener('submit', function (e) {
+  e.preventDefault();
+  if (SQUnlock.setTeacher($('teachCode').value)) { $('teachDlg').close(); render(true); toast('ปลดล็อกทุกตอนบนเครื่องนี้แล้ว (4 ชั่วโมง)'); }
+  else { $('teachCode').value = ''; toast('รหัสครูไม่ถูกต้อง'); }
+});
+
+readSaved();
+SID = sidOf($('room').value, $('no').value);
+render(false);
+lookup();
+</script>
 </body>
 </html>
