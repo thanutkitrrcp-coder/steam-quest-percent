@@ -66,6 +66,9 @@
 /:ep/js/unlock.js
   Cache-Control: no-cache
 
+/:ep/js/calc.js
+  Cache-Control: no-cache
+
 /hub/unlock.js
   Cache-Control: no-cache
 

@@ -2,7 +2,7 @@
 window.SQ_CONFIG = {
   // วาง URL ของ Apps Script Web App (ลงท้ายด้วย /exec) ถ้าเว้นว่าง ระบบจะเก็บคะแนนไว้ในเครื่องอย่างเดียว
   APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbw5JmqcCTX0XMxvlMxjEv2xXyJSfOQcRXGcLFjZUX0Sxd7TdfotFkC56jWs-GVHjLrXng/exec',
-  APP_VERSION: '1.0.2',
+  APP_VERSION: '1.0.3',
   EP: 'EP05',
   GOAL_CODE: 'P59-5',
   CLUE: 20,              // ตัวเลขบนการ์ดเบาะแสใบที่ 5 (ใช้ไขรหัสแกนดาวใน EP08)

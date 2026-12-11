@@ -1,9 +1,9 @@
 // Service worker: เก็บไฟล์ไว้ในแว่น เปิดครั้งต่อไปเร็วและเล่นได้แม้เน็ตสะดุด
 // เปลี่ยนเลข VERSION ทุกครั้งที่อัปไฟล์ใหม่ (ลบเฉพาะแคชของตอนนี้ ไม่ยุ่งแคชตอนอื่นบนเว็บเดียวกัน)
-const VERSION = 'ep04-v1.0.2';
+const VERSION = 'ep04-v1.0.3';
 // เฉพาะไฟล์ที่มีแน่นอน (addAll ล้มทั้งชุดถ้าขาดไฟล์เดียว) · เสียงพากย์และเพลงเก็บลงแคชเมื่อเล่นครั้งแรก
 const PRECACHE = [
-  './', 'index.html', 'manifest.webmanifest', 'js/config.js', 'js/core.js', 'js/ui-style.js', 'js/scene-common.js', 'js/characters.js', 'js/scene-lab.js', 'js/cutscene.js', 'js/audio.js', 'js/assess.js', 'js/logger.js', 'js/game.js', 'js/unlock.js', 'js/vendor/aframe-v1.7.1.min.js', 'assets/lab/t4_ceiling.jpg', 'assets/lab/t4_console.jpg', 'assets/lab/t4_floor.jpg', 'assets/lab/t4_hatch.jpg', 'assets/lab/t4_wall.jpg', 'assets/cine/c3_hangar.jpg', 'assets/cine/c4_bridge.jpg', 'assets/cine/c4_space.jpg', 'assets/cine/v4_window.jpg', 'icons/icon-192.png', 'icons/icon-512.png'
+  './', 'index.html', 'manifest.webmanifest', 'js/config.js', 'js/core.js', 'js/ui-style.js', 'js/scene-common.js', 'js/characters.js', 'js/scene-lab.js', 'js/cutscene.js', 'js/audio.js', 'js/assess.js', 'js/logger.js', 'js/game.js', 'js/unlock.js', 'js/calc.js', 'js/vendor/aframe-v1.7.1.min.js', 'assets/lab/t4_ceiling.jpg', 'assets/lab/t4_console.jpg', 'assets/lab/t4_floor.jpg', 'assets/lab/t4_hatch.jpg', 'assets/lab/t4_wall.jpg', 'assets/cine/c3_hangar.jpg', 'assets/cine/c4_bridge.jpg', 'assets/cine/c4_space.jpg', 'assets/cine/v4_window.jpg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 
 self.addEventListener('install', (e) => {
