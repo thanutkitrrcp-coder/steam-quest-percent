@@ -12,7 +12,7 @@ var SQUnlock = {
   // แก้รหัสครูได้ที่บรรทัดนี้ (ต้องแก้ทุกไฟล์ unlock.js ให้ตรงกัน: hub/ และ epXX/js/)
   TEACHER_CODE: '6318',
   TEACHER_HOURS: 4,
-  READY: 6,   // ตอนล่าสุดที่เปิดให้เล่นแล้ว (ขึ้น EP07 เมื่อไรให้แก้เป็น 7)
+  READY: 7,   // ตอนล่าสุดที่เปิดให้เล่นแล้ว (ขึ้น EP07 เมื่อไรให้แก้เป็น 7)
   URL: 'https://script.google.com/macros/s/AKfycbw5JmqcCTX0XMxvlMxjEv2xXyJSfOQcRXGcLFjZUX0Sxd7TdfotFkC56jWs-GVHjLrXng/exec',
   cache: {},
 
