@@ -116,6 +116,7 @@
     <h2>ภารกิจกู้จักรวาลร้อยละ</h2>
     <button id="play" type="button" aria-label="เล่นตัวอย่าง"><svg viewBox="0 0 24 24"><path d="M5 3l16 9-16 9z" fill="#06122b"/></svg></button>
     <p id="loadMsg">กำลังโหลดเสียง...</p>
+    <button id="playFull" type="button" class="btn alt" style="margin-top:1.2em">⛶ เล่นแบบเต็มจอ</button><br>
     <a class="home" href="../" onclick="event.stopPropagation()">← กลับหน้าแรก</a>
   </div>
 </div>
@@ -125,6 +126,7 @@
   <div id="prog"><i id="progI"></i></div>
   <span id="time">0:00 / 1:28</span>
   <button id="bSkip" type="button" class="opt">ข้าม</button>
+  <button id="bFull" type="button" aria-label="เต็มจอ" title="เต็มจอ (F)">⛶ เต็มจอ</button>
   <a href="../">ออก</a>
 </div>
 
@@ -364,6 +366,24 @@ $('bPlay').onclick = function () { if (tNow >= END - .1) { seek(0); play(); } el
 $('bSkip').onclick = function () { seek(82.2); if (!playing) play(); };
 $('again').onclick = function () { seek(0); play(); };
 $('prog').addEventListener('click', function (e) { var r = this.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * END); });
+// ====== เต็มจอ ======
+var D = document, root = D.documentElement;
+var fsOK = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+function isFull() { return !!(D.fullscreenElement || D.webkitFullscreenElement); }
+function toggleFull() {
+  try {
+    if (isFull()) (D.exitFullscreen || D.webkitExitFullscreen).call(D);
+    else { var r = (root.requestFullscreen || root.webkitRequestFullscreen).call(root); if (r && r.catch) r.catch(function () {}); }
+  } catch (e) {}
+}
+function syncFull() { $('bFull').textContent = isFull() ? '⛶ ออกจากเต็มจอ' : '⛶ เต็มจอ'; }
+if (!fsOK) $('bFull').style.display = 'none';
+$('bFull').onclick = function (e) { e.stopPropagation(); toggleFull(); };
+D.addEventListener('fullscreenchange', syncFull); D.addEventListener('webkitfullscreenchange', syncFull);
+if (!fsOK) $('playFull').style.display = 'none';
+$('playFull').onclick = function (e) { e.stopPropagation(); if (!isFull()) toggleFull(); $('start').click(); };
+$('stage').addEventListener('dblclick', function () { if (fsOK) toggleFull(); });
+addEventListener('keydown', function (e) { if (e.code === 'KeyF' && fsOK && $('start').style.display === 'none') toggleFull(); });
 addEventListener('keydown', function (e) { if (e.code === 'Space' && $('start').style.display === 'none') { e.preventDefault(); $('bPlay').click(); } });
 var hideT;
 function showBar() { $('bar').classList.remove('hide'); clearTimeout(hideT); hideT = setTimeout(function () { if (playing) $('bar').classList.add('hide'); }, 2600); }
