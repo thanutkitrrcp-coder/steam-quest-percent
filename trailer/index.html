@@ -85,6 +85,11 @@
   #prog i { position:absolute; left:0; top:0; bottom:0; border-radius:99px; background:linear-gradient(90deg,#4fe3ff,#ff6ad5); }
   #time { font-size:14px; color:#cfd6f5; min-width:84px; text-align:right; }
   @media (max-width:560px) { #bar .opt { display:none; } #count { right:-2%; top:auto; bottom:-18%; transform:none; } }
+  #credit { position:fixed; right:max(14px,2vw); bottom:calc(12px + env(safe-area-inset-bottom)); z-index:11; pointer-events:none;
+            text-align:right; font-size:clamp(11px,1.6vmin,15px); line-height:1.4; color:rgba(255,255,255,.82);
+            text-shadow:0 1px 4px #000, 0 0 2px #000; transition:bottom .4s; }
+  #credit b { font-weight:600; color:#fff; }
+  body.barOn #credit { bottom:calc(62px + env(safe-area-inset-bottom)); }
 </style>
 </head>
 <body>
@@ -121,6 +126,7 @@
   </div>
 </div>
 
+<div id="credit"><b>ผลิตโดย นายถนัดกิจ สุภารัตน์</b><br>โรงเรียนเทศบาล 2 (วัดกะพังสุรินทร์) สังกัดเทศบาลนครตรัง</div>
 <div id="bar" class="hide">
   <button id="bPlay" type="button">หยุด</button>
   <div id="prog"><i id="progI"></i></div>
@@ -366,6 +372,9 @@ $('bPlay').onclick = function () { if (tNow >= END - .1) { seek(0); play(); } el
 $('bSkip').onclick = function () { seek(82.2); if (!playing) play(); };
 $('again').onclick = function () { seek(0); play(); };
 $('prog').addEventListener('click', function (e) { var r = this.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * END); });
+// ====== เครดิตหลบแถบควบคุม ======
+new MutationObserver(function () { document.body.classList.toggle('barOn', !$('bar').classList.contains('hide')); })
+  .observe($('bar'), { attributes: true, attributeFilter: ['class'] });
 // ====== เต็มจอ ======
 var D = document, root = D.documentElement;
 var fsOK = !!(root.requestFullscreen || root.webkitRequestFullscreen);
