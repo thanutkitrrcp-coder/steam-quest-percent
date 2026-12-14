@@ -190,7 +190,11 @@ var $ = function (id) { return document.getElementById(id); };
 var SID = '', wasOpen = {};
 
 function readSaved() {
-  try { var s = JSON.parse(localStorage.getItem('sq_login') || 'null'); if (s) { $('room').value = s.room || ''; $('no').value = s.no || ''; } } catch (e) {}
+  try {
+    var s = JSON.parse(localStorage.getItem('sq_login') || 'null'), t = +localStorage.getItem('sq_login_t') || 0;
+    // เลขที่จำไว้ 3 ชั่วโมง (คนถัดไปที่ใช้เครื่องนี้ต้องแตะเลือกเลขที่ของตัวเองใหม่) · ห้องจำไว้เสมอ
+    if (s) { $('room').value = s.room || ''; $('no').value = t && Date.now() - t < 3 * 3600e3 ? s.no || '' : ''; }
+  } catch (e) {}
 }
 function sidOf(room, no) {
   room = String(room).trim(); no = String(no).trim();
@@ -293,7 +297,7 @@ $('teachReset').onclick = function () {
   } catch (err) {}
   SQUnlock.cache = {};
   $('teachDlg').close(); $('room').value = ''; $('no').value = ''; SID = '';
-  render(false); toast('ล้างข้อมูลบนเครื่องนี้แล้ว (' + del.length + ' รายการ)');
+  render(false); if (window.SQPicker) SQPicker.redraw(); toast('ล้างข้อมูลบนเครื่องนี้แล้ว (' + del.length + ' รายการ)');
 };
 
 readSaved();
@@ -301,5 +305,6 @@ SID = sidOf($('room').value, $('no').value);
 render(false);
 lookup();
 </script>
+<script src="hub/picker.js"></script>
 </body>
 </html>

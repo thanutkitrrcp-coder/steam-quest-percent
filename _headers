@@ -78,6 +78,12 @@
 /:ep/js/assess-typed.js
   Cache-Control: no-cache
 
+/:ep/js/picker.js
+  Cache-Control: no-cache
+
+/hub/picker.js
+  Cache-Control: no-cache
+
 /hub/unlock.js
   Cache-Control: no-cache
 
