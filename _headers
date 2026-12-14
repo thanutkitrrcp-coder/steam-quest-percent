@@ -69,6 +69,12 @@
 /:ep/js/calc.js
   Cache-Control: no-cache
 
+/:ep/js/mobile.js
+  Cache-Control: no-cache
+
+/:ep/js/flat.js
+  Cache-Control: no-cache
+
 /hub/unlock.js
   Cache-Control: no-cache
 
