@@ -79,11 +79,12 @@
       'body.flat.land.sideq #qbox{left:auto;right:calc(8px + env(safe-area-inset-right));top:8px;width:calc(' + PADW + ' - 16px);max-width:none;max-height:calc(100vh - 150px);}',
       'body.flat.land.sideq #qbox .qt{font-size:calc(clamp(14px,min(1.7vw,3.6vh),22px)*var(--fs));}',
       'body.flat.land.sideq #pad2d{top:auto;justify-content:flex-end;padding-top:10px;background:rgba(7,12,31,.72);border-top-left-radius:16px;}',
-      // มือถือแนวนอน (จอเตี้ย): 3 คอลัมน์ โจทย์ซ้าย · ฉากกลาง · แป้นขวา ตาราง/ประตูกลางจอจะไม่ถูกบัง
-      '@media (max-height:560px){body.flat.land:not(.sideq) #qbox{left:calc(8px + env(safe-area-inset-left));top:8px;bottom:56px;right:auto;width:33vw;max-height:none;}',
-      ' body.flat.land:not(.sideq) #qbox .qt{font-size:calc(clamp(13px,3.9vh,18px)*var(--fs));}',
-      ' body.flat.land:not(.sideq) #qbox .qp #percy2d{font-size:calc(12.5px*var(--fs));}',
-      ' body.flat.land #zoomUI{left:50% !important;transform:translateX(-50%) !important;bottom:calc(8px + env(safe-area-inset-bottom)) !important;}}',
+      // จอแนวนอนทุกขนาด: 3 คอลัมน์ โจทย์ซ้าย · ฉากกลาง · แป้นขวา ตาราง 100 ช่อง/ประตูกลางจอจะไม่ถูกบัง
+      'body.flat.land:not(.sideq) #qbox{left:calc(8px + env(safe-area-inset-left));top:8px;bottom:auto;right:auto;max-height:calc(100vh - 76px) !important;',
+      ' width:clamp(240px,30vw,540px);max-width:none;transform:none;}',
+      'body.flat.land:not(.sideq) #qbox .qt{font-size:calc(clamp(14px,min(1.9vw,4vh),28px)*var(--fs));}',
+      'body.flat.land:not(.sideq) #qbox .qp #percy2d{font-size:calc(clamp(12.5px,min(1.3vw,2.8vh),19px)*var(--fs));}',
+      'body.flat.land #zoomUI{left:50% !important;transform:translateX(-50%) !important;bottom:calc(8px + env(safe-area-inset-bottom)) !important;}',
       'body.flat.land #hud2d{top:auto;bottom:calc(10px + env(safe-area-inset-bottom));left:calc(12px + env(safe-area-inset-left));right:auto;}',
       '@media (max-height:520px){body.flat.land #pad2d button{min-height:calc(36px*var(--fs));padding:3px;}',
       ' body.flat.land #pad2d .keys{gap:5px;} body.flat.land #pad2d .acts{margin-top:6px;gap:6px;}',
@@ -192,9 +193,9 @@
       var lc = $('camera').components['look-controls'], c = cine();
       if (land && !c) {
         // แผงข้างในฉากซ่อนแล้ว: เลื่อนกล้องเข้าใกล้ประตู และเยื้องขวาเล็กน้อย ให้ประตูอยู่กลางพื้นที่ที่เหลือทางซ้ายของแผงตอบ
-        var wide = innerWidth / innerHeight, short = innerHeight < 560;
-        // จอเตี้ย (มือถือนอน): โจทย์อยู่ซ้าย แป้นอยู่ขวา ฉากกลางพอดี จึงไม่ต้องเยื้อง
-        $('camera').setAttribute('position', (short ? 0.03 : wide > 1.5 ? 0.22 : 0.16) + ' 1.18 ' + (short ? 0.25 : wide > 1.9 ? 0.05 : 0.35));
+        // โจทย์อยู่ซ้าย แป้นอยู่ขวา ประตูอยู่กลางจอพอดี จึงไม่ต้องเยื้องกล้อง
+        var wide = innerWidth / innerHeight;
+        $('camera').setAttribute('position', '0.02 1.18 ' + (wide < 1.6 ? 0.45 : 0.25));
         if (lc && lc.pitchObject) { lc.pitchObject.rotation.x = 0; lc.yawObject.rotation.y = 0; }
       }
       if (typeof syncPad2D === 'function') syncPad2D();
