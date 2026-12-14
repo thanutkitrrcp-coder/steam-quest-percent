@@ -172,6 +172,8 @@
 <script src="hub/unlock.js"></script>
 <script>
 'use strict';
+// เปลี่ยนเลขนี้ทุกครั้งที่เปลี่ยนภาพการ์ด เพื่อให้เครื่องที่เคยเปิดโหลดภาพใหม่
+var IMG_V = '20261214';
 // รายชื่อตอน: ready = เปิดให้เล่นแล้ว (EP07–08 รอไว้ก่อน)
 var EPS = [
   { id: 'EP01', name: 'ประตูมิติร้อยช่อง',      topic: 'ความหมายของร้อยละ · ตาราง 100 ช่อง', ready: true },
@@ -211,7 +213,7 @@ function render(animate) {
     var cls = 'ep' + (!ep.ready ? ' soon' : open ? '' : ' locked') + (ep.id === nextId && !teacher ? ' is-next' : '') + (unlocking ? ' unlocking' : '');
     var chip = done ? '<span class="chip done">ผ่านแล้ว ✓</span>' : (ep.id === nextId && !teacher ? '<span class="chip next">ตอนต่อไป</span>' : '');
     var go = !ep.ready ? 'เร็ว ๆ นี้ · กำลังสร้าง' : open ? (done ? 'เล่นอีกครั้ง <span>→</span>' : 'เข้าเล่น <span>→</span>') : 'ผ่านตอนที่ ' + (n - 1) + ' ก่อนจึงจะปลดล็อก';
-    var inner = '<div class="art"><img src="hub/img/' + ep.id.toLowerCase() + '.webp" alt="" loading="' + (n > 3 ? 'lazy' : 'eager') + '">' +
+    var inner = '<div class="art"><img src="hub/img/' + ep.id.toLowerCase() + '.webp?v=' + IMG_V + '" alt="" loading="' + (n > 3 ? 'lazy' : 'eager') + '">' +
       '<span class="no">ตอนที่ ' + n + '</span>' + chip + ((!open || !ep.ready || unlocking) ? '<div class="lock"><b>' + LOCK_SVG + '</b></div>' : '') + '</div>' +
       '<div class="body"><div class="title">' + (ep.ready ? ep.name : 'เร็ว ๆ นี้') + '</div><div class="topic">' + ep.topic + '</div><div class="go">' + go + '</div></div>';
     html += open
