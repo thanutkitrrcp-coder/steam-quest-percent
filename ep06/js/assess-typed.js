@@ -47,6 +47,59 @@
     for (var i = 0; i < R.length; i++) if (R[i][0].test(q)) return R[i][1];
     return 'อ่านโจทย์อีกครั้งว่าถามอะไร แล้วคิดทีละขั้น ใช้เครื่องคิดเลขช่วยได้';
   }
+  // ---------- คำแนะนำรายคน (ความเรียงจากเพอร์ซี่) ----------
+  // ใช้ผลจริงของเด็ก: ด่านในเกม (ภารกิจ MISSIONS ↔ ด่าน) + แบบทดสอบหลังเรียน + รอบซ่อมเสริม แบ่ง 3 กลุ่ม
+  //   ก. ทำได้ดีเยี่ยม → ชมเจาะจง + ท้าทายให้เก่งขึ้นอีก (ไม่ใช้เครื่องคิดเลข / สอนเพื่อน)
+  //   ข. ผ่านเกณฑ์แต่ยังไม่เต็ม → ชมสิ่งที่ทำได้ + ชี้ 1 เรื่องที่จะทำให้เต็ม พร้อมวิธีคิด
+  //   ค. ยังไม่ถึงเกณฑ์ → ให้กำลังใจ ชื่นชมความพยายามในรอบซ่อม + 1 เรื่องที่ควรฝึก พร้อมวิธีคิด
+  function pickOne(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function feedback(d) {
+    var out = { text: '', log: '' };
+    if (!window.S || !S.results) return out;
+    var items = ASSESS_ITEMS.post, n = items.length, post = d.post || [], rem = d.rem || {};
+    var lv = (typeof MISSIONS !== 'undefined' ? MISSIONS : []).map(function (m, i) {
+      var sc = 2;
+      m.levels.forEach(function (l) {
+        var r = S.results[l]; if (!r || !r.correct) { sc = 0; return; }
+        if ((r.attempts || 1) > 1 || (r.hints || 0) > 0) sc = Math.min(sc, 1);
+      });
+      return { i: i, sc: sc, text: m.text };
+    });
+    var levelsAll = lv.every(function (x) { return x.sc === 2; });
+    var good = -1, weak = -1, ww = 0;
+    items.forEach(function (it, k) {
+      if (post[k]) { good = k; return; }
+      var t = rem[k], w = t < 0 ? 100 : t > 0 ? t : 50;   // ดูเฉลย > ซ่อมหลายครั้ง > ผิดรอบแรก
+      if (w > ww) { ww = w; weak = k; }
+    });
+    var need = passMark(n), postS = d.postScore || 0, preS = d.preScore, remS = d.remScore;
+    var how = function (k) { var it = items[k]; return (it.sol || hintFor(it)).split('\n').join(' แล้ว '); };
+    var grow = preS !== undefined && postS > preS ? 'คะแนนของเธอเพิ่มจาก ' + preS + ' เป็น ' + postS + ' ข้อ ' : '';
+    var group, t;
+    if (postS >= n && levelsAll) {
+      group = 'A';
+      t = pickOne(['สุดยอดมาก! ', 'เยี่ยมไปเลย! ']) + grow + 'เธอตอบแบบทดสอบหลังเรียนถูกครบทุกข้อตั้งแต่ครั้งแรก และผ่านทุกด่านโดยไม่ต้องใช้คำใบ้ ' +
+        'แสดงว่าเข้าใจเรื่องนี้จริง ๆ ภารกิจพิเศษของเธอคือ ลองเล่นอีกครั้งโดยไม่ใช้เครื่องคิดเลข หรือช่วยอธิบายวิธีคิดให้เพื่อนฟัง ' +
+        'คนที่สอนคนอื่นได้ จะเก่งขึ้นอีกขั้นเสมอนะ';
+    } else if (postS >= need) {
+      group = 'B';
+      t = pickOne(['เก่งมาก! ', 'ทำได้ดีมาก! ']) + grow + 'เธอผ่านเกณฑ์ตั้งแต่รอบแรก' + (good >= 0 ? ' โดยเฉพาะเรื่อง' + items[good].skill + ' ทำได้แม่นมาก' : '') + ' ';
+      if (weak >= 0) t += 'อีกนิดเดียวก็จะเต็มแล้ว ลองทบทวนเรื่อง' + items[weak].skill + ' ด้วยวิธีนี้นะ: ' + how(weak) + ' ';
+      else t += 'ครั้งหน้าลองผ่านทุกด่านโดยไม่ใช้คำใบ้ดูนะ ';
+      t += 'ฉันเชื่อว่าเธอทำได้ครบแน่นอน';
+    } else {
+      group = 'C';
+      var fixed = remS !== undefined ? remS - postS : 0;
+      t = pickOne(['เธอสู้มากเลย! ', 'ขอบคุณที่ไม่ยอมแพ้นะ! ']) + grow +
+        (fixed > 0 ? 'ตอนซ่อมเสริมเธอลองคิดใหม่จนตอบถูกเพิ่มได้อีก ' + fixed + ' ข้อ แปลว่าเธอเรียนรู้จากข้อผิดพลาดได้ดีมาก ' :
+          'ทุกข้อที่ลองคิด ทำให้สมองของเธอแข็งแรงขึ้น ');
+      if (weak >= 0) t += 'เรื่องที่ควรฝึกต่อคือ ' + items[weak].skill + ' จำวิธีนี้ไว้นะ: ' + how(weak) + ' ';
+      t += 'ผิดไม่เป็นไรเลย ทุกครั้งที่ลองใหม่ เราเก่งขึ้นเสมอ กด "เล่นอีกครั้ง" มาฝึกด้วยกันได้ทุกเมื่อ ฉันรอเธออยู่นะ';
+    }
+    out.text = t;
+    out.log = 'group:' + group + '|good:' + (good >= 0 ? 'Q' + (good + 1) : '-') + '|weak:' + (weak >= 0 ? 'Q' + (weak + 1) : '-') + '|levels:' + lv.map(function (x) { return x.sc; }).join('');
+    return out;
+  }
   function title(kind) { return kind === 'pre' ? 'แบบทดสอบก่อนเรียน' : kind === 'post' ? 'แบบทดสอบหลังเรียน' : 'ซ่อมเสริม'; }
 
   function install() {
@@ -219,18 +272,15 @@
     A.report = function (done) {
       var d = this.load(), post = d.post || [], pre = d.pre, n = ASSESS_ITEMS.post.length, rem = d.rem || {};
       var dots = function (s) { var o = ''; for (var i = 0; i < n; i++) o += i < s ? '●' : '○'; return o; };
-      var lines = ['ผลของฉัน'];
-      if (pre) lines.push('ก่อนเรียน  ' + dots(d.preScore) + '  ' + d.preScore + '/' + n);
-      lines.push('หลังเรียน  ' + dots(d.postScore) + '  ' + d.postScore + '/' + n);
-      if (d.rem) lines.push('หลังซ่อมเสริม  ' + dots(d.remScore) + '  ' + d.remScore + '/' + n);
-      ASSESS_ITEMS.post.forEach(function (it, i) {
-        var t = rem[i];
-        if (post[i]) lines.push('✓ ' + it.skill);
-        else if (t > 0) lines.push('↻ ' + it.skill + ' (ซ่อมแล้ว ถูกในครั้งที่ ' + t + ')');
-        else if (t < 0) lines.push('→ ฝึกเพิ่ม: ' + it.skill + ' (ดูเฉลยแล้ว)');
-        else lines.push('→ ฝึกเพิ่ม: ' + it.skill);
-      });
+      // หน้าผลของเด็ก: คะแนนบรรทัดเดียว + ข้อความจากเพอร์ซี่ (ข้อมูลละเอียดรายทักษะอยู่ในชีตของครู)
+      var lines = ['ผลของฉัน (เต็ม ' + n + ' ข้อ)'];
+      var sc = (pre ? 'ก่อนเรียน ' + d.preScore + ' → ' : '') + 'หลังเรียน ' + d.postScore + (d.rem ? ' → หลังซ่อมเสริม ' + d.remScore : '');
+      lines.push(sc);
+      var fb = feedback(d);
+      if (fb.text) lines.push('', '💬 เพอร์ซี่อยากบอกว่า', fb.text);
       this.showPanel(lines.join('\n'), C.mint);
+      if (fb.log) Logger.add({ ep: CFG.EP, level: 'FEEDBACK', goal_code: CFG.GOAL_CODE, question: 'feedback', answer: fb.log,
+        correct: '', attempts: '', hints_used: '', time_sec: '', exp: '' });
       if (d.postScore >= n || (pre && d.postScore > d.preScore)) { castCheer(); Sound.good(); }
       var which = d.postScore >= n ? 6 : (pre ? d.postScore > d.preScore : d.postScore >= 3) ? 7 : 8;
       playDialog(briefLines([which]), function () { done(); });
