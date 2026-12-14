@@ -75,6 +75,15 @@
       'body.flat.land #qbox{left:calc(12px + env(safe-area-inset-left));top:12px;transform:none;width:auto;max-width:900px;',
       ' right:calc(' + PADW + ' + 12px);max-height:calc(100vh - 80px);}',
       'body.flat.land.nopad #qbox{right:auto;width:min(70vw,900px);}',
+      // จอแนวนอน + ตอบด้วยการแตะในฉาก (ตาราง 100 ช่อง): ไม่มีแป้นตัวเลข ย้ายแผงโจทย์ไปคอลัมน์ขวาเหนือปุ่ม ฉากกลางจะโล่ง
+      'body.flat.land.sideq #qbox{left:auto;right:calc(8px + env(safe-area-inset-right));top:8px;width:calc(' + PADW + ' - 16px);max-width:none;max-height:calc(100vh - 150px);}',
+      'body.flat.land.sideq #qbox .qt{font-size:calc(clamp(14px,min(1.7vw,3.6vh),22px)*var(--fs));}',
+      'body.flat.land.sideq #pad2d{top:auto;justify-content:flex-end;padding-top:10px;background:rgba(7,12,31,.72);border-top-left-radius:16px;}',
+      // มือถือแนวนอน (จอเตี้ย): 3 คอลัมน์ โจทย์ซ้าย · ฉากกลาง · แป้นขวา ตาราง/ประตูกลางจอจะไม่ถูกบัง
+      '@media (max-height:560px){body.flat.land:not(.sideq) #qbox{left:calc(8px + env(safe-area-inset-left));top:8px;bottom:56px;right:auto;width:33vw;max-height:none;}',
+      ' body.flat.land:not(.sideq) #qbox .qt{font-size:calc(clamp(13px,3.9vh,18px)*var(--fs));}',
+      ' body.flat.land:not(.sideq) #qbox .qp #percy2d{font-size:calc(12.5px*var(--fs));}',
+      ' body.flat.land #zoomUI{left:50% !important;transform:translateX(-50%) !important;bottom:calc(8px + env(safe-area-inset-bottom)) !important;}}',
       'body.flat.land #hud2d{top:auto;bottom:calc(10px + env(safe-area-inset-bottom));left:calc(12px + env(safe-area-inset-left));right:auto;}',
       '@media (max-height:520px){body.flat.land #pad2d button{min-height:calc(36px*var(--fs));padding:3px;}',
       ' body.flat.land #pad2d .keys{gap:5px;} body.flat.land #pad2d .acts{margin-top:6px;gap:6px;}',
@@ -82,6 +91,12 @@
       ' body.flat.land #qbox .qt{font-size:calc(clamp(14px,4.4vh,20px)*var(--fs));}}',
       // มือถือแนวตั้ง: ปุ่มมุมบนเล็กลง ให้พอ 3 ปุ่มในแถวเดียว
       '@media (max-width:480px){#hud2d{gap:6px;right:8px;top:10px;} #hud2d button{padding:6px 10px;font-size:13px;min-height:38px;white-space:nowrap;}}',
+      // เครื่องคิดเลขบนมือถือแนวนอน (จอเตี้ย): ย่อปุ่มให้แผงพอดีความสูงจอ
+      '@media (orientation:landscape) and (max-height:520px){body.flat #calc2d{width:min(44vw,290px);padding:8px !important;box-sizing:border-box;}',
+      ' body.flat #calc2d .hd{margin:-2px -2px 6px;padding:3px 4px 3px 8px;font-size:12px;}',
+      ' body.flat #calc2d .sc{padding:3px 10px;margin-bottom:6px;} body.flat #calc2d .cx{min-height:14px;font-size:12px;}',
+      ' body.flat #calc2d .cv{font-size:22px;} body.flat #calc2d .kg{gap:4px;}',
+      ' body.flat #calc2d .kg button{min-height:0 !important;height:calc((100vh - 150px) / 5 - 4px);font-size:17px;padding:0;margin:0;}}',
       // ปุ่มซูม
       '#zoomUI{position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:5;display:none;flex-direction:column;align-items:center;gap:6px;}',
       'body.flat.land #zoomUI{right:auto;left:calc(12px + env(safe-area-inset-left));top:auto;bottom:calc(64px + env(safe-area-inset-bottom));transform:none;}',
@@ -177,8 +192,9 @@
       var lc = $('camera').components['look-controls'], c = cine();
       if (land && !c) {
         // แผงข้างในฉากซ่อนแล้ว: เลื่อนกล้องเข้าใกล้ประตู และเยื้องขวาเล็กน้อย ให้ประตูอยู่กลางพื้นที่ที่เหลือทางซ้ายของแผงตอบ
-        var wide = innerWidth / innerHeight;
-        $('camera').setAttribute('position', (wide > 1.5 ? 0.22 : 0.16) + ' 1.22 ' + (wide > 1.9 ? 0.05 : 0.35));
+        var wide = innerWidth / innerHeight, short = innerHeight < 560;
+        // จอเตี้ย (มือถือนอน): โจทย์อยู่ซ้าย แป้นอยู่ขวา ฉากกลางพอดี จึงไม่ต้องเยื้อง
+        $('camera').setAttribute('position', (short ? 0.03 : wide > 1.5 ? 0.22 : 0.16) + ' 1.18 ' + (short ? 0.25 : wide > 1.9 ? 0.05 : 0.35));
         if (lc && lc.pitchObject) { lc.pitchObject.rotation.x = 0; lc.yawObject.rotation.y = 0; }
       }
       if (typeof syncPad2D === 'function') syncPad2D();
@@ -248,6 +264,8 @@
     if (flatOn !== was && flatOn && typeof applyLayout === 'function') applyLayout();
     var pad = $('pad2d');
     document.body.classList.toggle('nopad', !pad || pad.classList.contains('hidden'));
+    var padOn = pad && !pad.classList.contains('hidden');
+    document.body.classList.toggle('sideq', !!(flatOn && padOn && window.S && S.answerMode && S.answerMode !== 'keypad' && S.mode !== 'test' && innerWidth >= innerHeight));
     if (fsBtn) fsBtn.hidden = !flatOn;
     zoomUI.classList.toggle('on', flatOn && !cine());
     applyFov();
@@ -260,18 +278,18 @@
 
     var on = flatOn && !cine(), q = window.UI && UI.question, msg = window.UI && UI.msg;
     var text = on && q && q.object3D && q.object3D.visible && visibleChain(q.object3D.parent) ? txtOf(q) : '';
-    var mtext = on && msg && msg.object3D && msg.object3D.visible ? txtOf(msg) : '';
+    var mtext = on && msg && msg.object3D && msg.object3D.visible ? txtOf(msg).trim() : '';
     var st = on && window.UI && UI.status ? txtOf(UI.status).split('\n').join(' · ') : '';
     // บรรทัดบอกวิธีกดแป้น ("พิมพ์...บนแป้น แล้วกด ตกลง") ไม่จำเป็นบนจอ เพราะแป้นอยู่ข้าง ๆ แล้ว · เก็บไว้แค่เวลานับถอยหลัง
     text = text.split('\n').map(function (ln) {
       if (/บนแป้น/.test(ln) && /ตกลง/.test(ln)) { var m = ln.match(/⏱\s*[\d:]+/); return m ? m[0] : null; }
       return ln;
     }).filter(function (ln) { return ln !== null; }).join('\n');
-    if (text !== last.t) { last.t = text; qt.innerHTML = rich(text); }
+    if (text !== last.t) { last.t = text; qt.innerHTML = text ? rich(text) : ''; qt.style.display = text ? '' : 'none'; }
     // แผงโฮโลแกรม (บรีฟภารกิจ / ผลของฉัน) ขึ้นระหว่างบทพูดด้วย จึงไม่ซ่อนตอนมีซับ ซ่อนเฉพาะคัตซีน
     var ap = window.Assess && Assess.panel, atext = flatOn && !(window.CS && CS.active) && ap && ap.object3D && visibleChain(ap.object3D) ? txtOf(ap) : '';
-    if (atext !== last.a) { last.a = atext; qa.innerHTML = rich(atext); }
-    if (mtext !== last.m) { last.m = mtext; qm.innerHTML = rich(mtext); }
+    if (atext !== last.a) { last.a = atext; qa.innerHTML = atext ? rich(atext) : ''; qa.style.display = atext ? '' : 'none'; }
+    if (mtext !== last.m) { last.m = mtext; qm.innerHTML = mtext ? rich(mtext) : ''; qm.style.display = mtext ? '' : 'none'; }
     if (st !== last.s) { last.s = st; qs.textContent = st || '📜 โจทย์'; }
 
     var vis = [];

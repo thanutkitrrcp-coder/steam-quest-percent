@@ -75,6 +75,9 @@
 /:ep/js/flat.js
   Cache-Control: no-cache
 
+/:ep/js/assess-typed.js
+  Cache-Control: no-cache
+
 /hub/unlock.js
   Cache-Control: no-cache
 
