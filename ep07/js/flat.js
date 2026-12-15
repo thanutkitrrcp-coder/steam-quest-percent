@@ -314,6 +314,52 @@
     }
   }
 
-  function boot() { if (typeof window.applyLayout !== 'function') return setTimeout(boot, 200); build(); }
+
+  // ---------- ทางเข้า VR (แว่น Meta Quest) ----------
+  // 1) ปุ่ม "เข้าสู่ VR" บนหน้าแรกรอจนห้อง 3D โหลดเสร็จ (ถ้ากดก่อน เบราว์เซอร์จะไม่ยอมเปิด VR เพราะหลุดจากการกดจริง)
+  // 2) บนแว่น Quest เน้นปุ่ม VR และเปลี่ยนชื่อปุ่มจอให้ชัดว่า "ไม่เข้า VR"
+  // 3) ระหว่างเล่นแบบจอ มีปุ่มลอย "🥽 เข้าสู่ VR" ให้กดเข้าห้อง 360° ได้ทุกเมื่อ
+  var xrOK = false, isQuest = /OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
+  function scene() { return $('scene'); }
+  function sceneReady() { var sc = scene(); return !!(sc && sc.hasLoaded); }
+  function tryEnterVR() {
+    var sc = scene(); if (!sc || !sceneReady()) return;
+    var p = sc.enterVR();
+    if (p && p.catch) p.catch(function () {
+      var t = window.toast || function (m) { alert(m); };
+      t('เข้า VR ไม่สำเร็จ: ถ้าแว่นถามสิทธิ์ ให้กด "อนุญาต" แล้วกดปุ่มเข้าสู่ VR อีกครั้ง');
+    });
+  }
+  function vrSetup() {
+    var b = $('btnVR'), b2 = $('btn2D'), note = $('deviceNote');
+    var fl = document.createElement('button'); fl.type = 'button'; fl.id = 'btnVRfloat'; fl.textContent = '🥽 เข้าสู่ VR';
+    fl.style.cssText = 'position:fixed;z-index:60;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);' +
+      'display:none;padding:10px 22px;border-radius:999px;border:2px solid #4FE3FF;background:rgba(11,16,38,.88);color:#fff;' +
+      'font:inherit;font-weight:700;font-size:18px;cursor:pointer;box-shadow:0 0 18px rgba(79,227,255,.5)';
+    fl.addEventListener('click', function (e) { e.stopPropagation(); tryEnterVR(); });
+    document.body.appendChild(fl);
+    function paint() {
+      if (b && xrOK) {
+        var ready = sceneReady();
+        b.disabled = !ready;
+        if (!b.dataset.t0) b.dataset.t0 = b.textContent;
+        if (!ready) b.textContent = 'กำลังโหลดห้อง VR...';
+        else if (b.textContent === 'กำลังโหลดห้อง VR...') b.textContent = b.dataset.t0;
+        if (isQuest) {
+          b.style.fontSize = '22px'; b.style.padding = '16px'; b.style.order = '-1';
+          if (b2 && !S.started) b2.textContent = 'เล่นแบบหน้าจอแบน (ไม่เข้า VR)';
+          if (note) note.textContent = 'ใส่แว่นอยู่: กด "เข้าสู่ VR" เพื่อเข้าไปอยู่ในห้อง 360° (ถ้าแว่นถามสิทธิ์ ให้กด "อนุญาต")';
+        }
+      }
+      fl.style.display = (xrOK && flatOn && sceneReady() && !(window.CS && CS.active)) ? 'block' : 'none';
+    }
+    if (navigator.xr && navigator.xr.isSessionSupported) {
+      navigator.xr.isSessionSupported('immersive-vr').then(function (ok) { xrOK = !!ok; paint(); }).catch(function () {});
+    }
+    var sc = scene(); if (sc) sc.addEventListener('loaded', paint);
+    setInterval(paint, 500);
+  }
+
+  function boot() { if (typeof window.applyLayout !== 'function') return setTimeout(boot, 200); build(); vrSetup(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
