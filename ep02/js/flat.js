@@ -206,7 +206,34 @@
   }
 
   // ซ่อนแผงโจทย์/แถบสถานะในฉาก (เฉพาะตอนเล่นบนจอ) โดยไม่ยุ่งกับสถานะแสดง/ซ่อนของเกม
+  // ---------- เพอร์ซี่ในโหมดจอแบน ----------
+  // แผงซ้ายในฉาก (กล่องคำพูด/ปุ่ม) ถูกซ่อนเพราะย้ายขึ้นจอแล้ว แต่ตัวหุ่นเพอร์ซี่อยู่ในแผงนั้น
+  // จึงย้ายเฉพาะตัวหุ่นมาไว้ข้างประตูในมุมกล้องของโหมดจอแบน และคืนที่เดิมเมื่อเข้า VR หรือดูคัตซีน
+  var percyHolder = null;
+  function placePercy() {
+    if (typeof percy === 'undefined' || !percy || !percy.object3D || !window.UI || !UI.left) return;
+    var o = percy.object3D, home = UI.left.object3D;
+    var want = flatOn && !cine() && !inXR();
+    if (want) {
+      if (!percyHolder) {
+        var sc = $('scene'); if (!sc || !sc.object3D) return;
+        percyHolder = new THREE.Group(); percyHolder.name = 'percyFlat'; sc.object3D.add(percyHolder);
+      }
+      var portrait = innerWidth < innerHeight, s = portrait ? 1.0 : 0.8;
+      percyHolder.position.set(portrait ? -0.84 : -0.74, portrait ? -0.05 : 0.02, portrait ? -0.85 : -1.0);
+      percyHolder.rotation.set(0, 0.38, 0);
+      percyHolder.scale.set(s, s, s);
+      percyHolder.visible = true;
+      if (o.parent !== percyHolder) percyHolder.add(o);
+      o.visible = true;
+    } else if (percyHolder && o.parent === percyHolder) {
+      home.add(o);
+      percyHolder.visible = false;
+    }
+  }
+
   function hide3D() {
+    try { placePercy(); } catch (e) {}
     var hideIt = flatOn && !cine();
     var csOn = !!(window.CS && CS.active);
     var list = [[UI && UI.question, hideIt], [UI && UI.msg, hideIt], [window.Assess && Assess.panel, flatOn && !csOn]];

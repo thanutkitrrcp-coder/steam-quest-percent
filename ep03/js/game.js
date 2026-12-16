@@ -183,8 +183,8 @@ function applyQuality(q, why) {
   }
   buildStars(); starsVisible();
   // ของตกแต่งที่สร้างครั้งเดียวตอนเปิดเกม: ซ่อนในระดับ LOW (เช่น เปลี่ยนเป็น LOW ระหว่างเล่น)
-  if (Env.ringA) Env.ringA.visible = qi() >= 1;
-  if (Env.ringB) Env.ringB.visible = qi() >= 1;
+  if (Env.ringA) Env.ringA.visible = true;   // วงแหวนเรืองแสงใช้ทรัพยากรน้อย แสดงทุกระดับ
+  if (Env.ringB) Env.ringB.visible = true;
   redrawAllTexts();
   if (UI.btnQuality) setText(UI.btnQuality, 'คุณภาพ: ' + QNAME[q]);
   $('btnQuality2d').textContent = 'คุณภาพ: ' + QNAME[q];
@@ -192,8 +192,11 @@ function applyQuality(q, why) {
 }
 function cycleQuality() {
   SQ.autoQuality = false;
-  var i = (QUALITY_ORDER.indexOf(SQ.quality) + 1) % QUALITY_ORDER.length;
-  applyQuality(QUALITY_ORDER[i], 'คุณภาพกราฟิก: ' + QNAME[QUALITY_ORDER[i]]);
+  // กดเองวนแค่ กลาง → สูง → สูงสุด → กลาง (ไม่วนกลับไป "ต่ำ" ซึ่งปิดเอฟเฟกต์และภาพจะเบลอในแว่น)
+  // ระดับ "ต่ำ" ให้ระบบเลือกเองเฉพาะเครื่องที่ช้าจริงเท่านั้น
+  var manual = ['MEDIUM', 'HIGH', 'ULTRA'];
+  var i = (manual.indexOf(SQ.quality) + 1) % manual.length;
+  applyQuality(manual[i], 'คุณภาพกราฟิก: ' + QNAME[manual[i]]);
 }
 
 AFRAME.registerSystem('sq-loop', {
