@@ -1,8 +1,9 @@
 {
-  // Cloudflare Workers (static assets): เสิร์ฟไฟล์ทั้ง repo เป็นเว็บนิ่ง ไม่มีโค้ดฝั่งเซิร์ฟเวอร์
+  // Cloudflare Workers: เสิร์ฟไฟล์ทั้ง repo เป็นเว็บนิ่ง + /api/geo (ดู _worker.js) สำหรับสถิติผู้ใช้ทั่วไป
   "name": "steam-quest-percent",
+  "main": "_worker.js",
   "compatibility_date": "2025-09-01",
   "workers_dev": true,
   "preview_urls": true,
-  "assets": { "directory": "./" }
+  "assets": { "directory": "./", "binding": "ASSETS", "run_worker_first": ["/api/*"] }
 }

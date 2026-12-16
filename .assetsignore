@@ -3,3 +3,6 @@
 wrangler.jsonc
 README.md
 .assetsignore
+_worker.js
+.wrangler
+node_modules

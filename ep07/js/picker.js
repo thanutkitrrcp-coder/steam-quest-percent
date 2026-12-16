@@ -161,7 +161,7 @@
 
     // เริ่มเล่นได้เฉพาะเมื่อยืนยันตัวตนแล้ว (โหมดทดลองไม่ต้อง)
     function gate(e) {
-      if (ok()) return;
+      if (ok() || (window.SQVisit && SQVisit.get())) return;   // ผู้สนใจทั่วไปไม่ต้องใช้รหัส
       e.preventDefault(); e.stopImmediatePropagation();
       var st = step();
       msg.style.color = ''; msg.textContent = st === 'pin' ? 'ใส่รหัสลับ 4 หลักก่อนเริ่มนะ' : '';

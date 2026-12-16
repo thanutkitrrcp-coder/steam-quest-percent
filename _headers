@@ -84,6 +84,12 @@
 /hub/picker.js
   Cache-Control: no-cache
 
+/hub/visit.js
+  Cache-Control: no-cache
+
+/:ep/js/visit.js
+  Cache-Control: no-cache
+
 /hub/unlock.js
   Cache-Control: no-cache
 
