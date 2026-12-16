@@ -197,22 +197,23 @@ function buildLab(o) {
   floor.rotation.x = -Math.PI / 2; G.add(floor);
   var ceil = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 9.6), labSkin(new THREE.MeshBasicMaterial({ map: T.ceil, color: 0xDDE2EE }), 't7_ceiling.jpg'));
   ceil.rotation.x = Math.PI / 2; ceil.position.y = LAB_H; G.add(ceil);
-  // เสาโลหะมุมห้อง + แท่นฉายโฮโลแกรมแม็กซ์ (ข้างประตู)
+  // เสาโลหะมุมห้อง + แท่นฉายโฮโลแกรมแม็กซ์ (กลางห้อง หน้าประตู)
   var P = [], B = function (w, h, d) { return new THREE.BoxGeometry(w, h, d); };
   for (k = 0; k < SIDES; k++) {
     var thc = k * Math.PI / 4 + Math.PI / 8;
     P.push({ geo: B(0.3, LAB_H, 0.3), m: new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(thc) * LAB_R * 1.06, LAB_H / 2, Math.cos(thc) * LAB_R * 1.06), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, thc, 0)), new THREE.Vector3(1, 1, 1)), color: '#1E2B4C' });
   }
-  P.push({ geo: new THREE.CylinderGeometry(0.42, 0.52, 0.12, 24), m: new THREE.Matrix4().makeTranslation(1.55, 0.06, -2.7), color: '#2A3A62' });
+  P.push({ geo: new THREE.CylinderGeometry(0.42, 0.52, 0.12, 24), m: new THREE.Matrix4().makeTranslation(0, 0.06, -1.75), color: '#2A3A62' });
   G.add(new THREE.Mesh(mergeColored(P), toonMat()));
   // ----- แม็กซ์ (ภาพโฮโลแกรม 2 มิติ) -----
   var hm = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, color: 0xFFF1C8 });
   var holo = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.1), hm);
-  holo.position.set(1.55, 1.12, -2.7); holo.rotation.y = -0.3; holo.renderOrder = 6; G.add(holo);
+  // กลางจอ หน้าประตูห้องนิรภัย ระหว่างไลรากับไค · วาดหลังแผงประตู (renderOrder สูง) ไม่ให้ถูกทับ
+  holo.position.set(0, 1.18, -1.75); holo.rotation.y = 0; holo.renderOrder = 50; G.add(holo);
   new THREE.TextureLoader().load('assets/char/m5_max.png', function (t) { t.colorSpace = THREE.SRGBColorSpace; hm.map = t; hm.needsUpdate = true; });
   var beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 2.3, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xFFC94D, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-  beam.position.set(1.55, 1.2, -2.7); G.add(beam);
-  Lab.max = { mesh: holo, beam: beam, on: false, v: 0, y: 1.12 };
+  beam.position.set(0, 1.2, -1.75); G.add(beam);
+  Lab.max = { mesh: holo, beam: beam, on: false, v: 0, y: 1.18 };
   // ----- แสงทองจากแกนดาวใต้พื้นกระจก (สว่างขึ้นทุกด่าน) -----
   Lab.core = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), new THREE.MeshBasicMaterial({ map: dotTex(), color: 0xFFB43C, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending }));
   Lab.core.rotation.x = -Math.PI / 2; Lab.core.position.y = 0.02; G.add(Lab.core); Lab.coreV = 0.15; Lab.coreTarget = 0.15;

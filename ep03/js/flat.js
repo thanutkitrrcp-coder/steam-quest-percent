@@ -213,15 +213,24 @@
   function placePercy() {
     if (typeof percy === 'undefined' || !percy || !percy.object3D || !window.UI || !UI.left) return;
     var o = percy.object3D, home = UI.left.object3D;
-    var want = flatOn && !cine() && !inXR();
+    // แสดงระหว่างบทสนทนาด้วย (เพอร์ซี่เป็นผู้พูด) ยกเว้นคัตซีนซึ่งเป็นฉากภาพยนตร์แยก
+    var want = flatOn && !(window.CS && CS.active) && !inXR();
     if (want) {
       if (!percyHolder) {
         var sc = $('scene'); if (!sc || !sc.object3D) return;
         percyHolder = new THREE.Group(); percyHolder.name = 'percyFlat'; sc.object3D.add(percyHolder);
       }
       var portrait = innerWidth < innerHeight, s = portrait ? 1.0 : 0.8;
-      percyHolder.position.set(portrait ? -0.84 : -0.74, portrait ? -0.05 : 0.02, portrait ? -0.85 : -1.0);
+      var talk = window.S && S.mode === 'dialog';
+      if (talk) {
+        // ระหว่างบทสนทนา: ลอยระดับสายตาข้างตัวละคร ไม่ถูกแถบคำพูดด้านล่างบัง
+        percyHolder.position.set(portrait ? -0.62 : -0.5, portrait ? 0.38 : 0.42, portrait ? -0.95 : -1.15);
+      } else {
+        percyHolder.position.set(portrait ? -0.84 : -0.74, portrait ? -0.05 : 0.02, portrait ? -0.85 : -1.0);
+      }
       percyHolder.rotation.set(0, 0.38, 0);
+      // ตอนเพอร์ซี่เป็นผู้พูด ขยายตัวเล็กน้อย ให้รู้ว่าใครกำลังพูด
+      if (talk && window.Cast && /เพอร์ซี่/.test(Cast.speaker || '')) s *= 1.18;
       percyHolder.scale.set(s, s, s);
       percyHolder.visible = true;
       if (o.parent !== percyHolder) percyHolder.add(o);
