@@ -3,7 +3,8 @@
 // ความเป็นส่วนตัว: เว็บไม่มีชื่อ ไม่มีรายชื่อ ไม่มีรหัส · ชีตของครูตรวจรหัสทีละครั้ง ตอบแค่ ถูก/ผิด + สัญลักษณ์
 // - ผิด 5 ครั้ง ชีตล็อกเลขที่นั้น 10 นาที (กันเดารหัสเพื่อน)
 // - ต่อชีตไม่ได้: ยังเล่นได้ แต่บันทึกว่า "ยังไม่ยืนยันรหัส" ให้ครูเห็น · รหัสครูใช้แทนรหัสนักเรียนได้
-// - ยืนยันแล้วจำไว้ 3 ชั่วโมง เล่นตอนถัดไปได้เลย มีปุ่ม "ไม่ใช่ฉัน / เปลี่ยนคน"
+// - ยืนยันแล้วจำไว้เฉพาะแท็บนี้ (sessionStorage): ปิดหน้าเว็บ = ออกจากระบบทันที · เปลี่ยนไปตอนอื่นในแท็บเดิมไม่ต้องใส่รหัสใหม่
+// - บังคับออกจากระบบ: (1) เล่นจบตอน (2) ออกจากหน้าสื่อ/ถอดแว่นนานเกิน 5 นาที · มีปุ่ม "ไม่ใช่ฉัน / เปลี่ยนคน"
 // - ช่อง #room / #no เดิมยังอยู่ (ซ่อนไว้) โค้ดเกมเดิมอ่านค่าจากช่องนี้เหมือนเดิม
 (function () {
   'use strict';
@@ -16,8 +17,15 @@
     if (typeof CFG !== 'undefined' && CFG && CFG.APPS_SCRIPT_URL !== undefined) return CFG.APPS_SCRIPT_URL;
     return window.SQUnlock && SQUnlock.URL || '';
   }
-  function load() { try { var w = JSON.parse(localStorage.getItem('sq_who') || 'null'); return w && Date.now() - w.t < KEEP_MS ? w : null; } catch (e) { return null; } }
-  function save(w) { try { localStorage.setItem('sq_who', JSON.stringify(w)); localStorage.setItem('sq_login_t', String(w.t)); } catch (e) {} }
+  var ST = (function () { try { sessionStorage.setItem('_sq', '1'); sessionStorage.removeItem('_sq'); return sessionStorage; } catch (e) { return localStorage; } })();
+  try { if (ST !== localStorage) { localStorage.removeItem('sq_who'); localStorage.removeItem('sq_login_t'); } } catch (e) {}   // ล้างการจำแบบถาวรของเวอร์ชันก่อน
+  var AWAY_LOGOUT_MS = 5 * 60e3;
+  function load() { try { var w = JSON.parse(ST.getItem('sq_who') || 'null'); return w && Date.now() - w.t < KEEP_MS ? w : null; } catch (e) { return null; } }
+  function clearWho() { try { ST.removeItem('sq_who'); ST.removeItem('sq_login_t'); localStorage.removeItem('sq_who'); localStorage.removeItem('sq_login_t'); } catch (e) {} }
+  function save(w) {
+    try { ST.setItem('sq_who', JSON.stringify(w)); ST.setItem('sq_login_t', String(w.t)); } catch (e) {}
+    try { if (window.SQVisit) SQVisit.clear(); } catch (e) {}   // นักเรียนเข้าระบบ → ออกจากโหมดผู้สนใจในเครื่องนี้
+  }
   function info(r) { for (var i = 0; i < ROOMS.length; i++) if (ROOMS[i][0] === r) return ROOMS[i]; return null; }
   function label(r, n) { var ri = info(r); return (ri ? ri[1] : 'ห้อง ' + r) + ' เลขที่ ' + (+n); }
 
@@ -148,7 +156,7 @@
       draw(); if (pin.length === 4) verify();
     });
     out.addEventListener('click', function () {
-      try { localStorage.removeItem('sq_who'); localStorage.removeItem('sq_login_t'); } catch (e) {}
+      clearWho();
       setVal(no, ''); pin = ''; msg.textContent = ''; draw();
     });
     man.addEventListener('click', function () {
@@ -185,8 +193,45 @@
       };
       window.begin._pick = true;
     }
-    window.SQPicker = { redraw: draw, rooms: ROOMS, who: load };
+    window.SQPicker = { redraw: draw, rooms: ROOMS, who: load, logout: function () { clearWho(); setVal(no, ''); pin = ''; draw(); } };
     draw();
+    autoLogout();
+  }
+
+  // ---------- บังคับออกจากระบบ ----------
+  function playing() { try { return !!(window.S && S.sid && !S.trial && S.sid !== 'TRIAL'); } catch (e) { return false; } }
+  function autoLogout() {
+    // (1) จบตอน: หลังแบบทดสอบหลังเรียนและแบบประเมิน ปุ่มท้ายเกมขึ้น "เล่นอีกครั้ง ↻" (จาก showReplay)
+    //     → ออกจากระบบ และเปลี่ยนปุ่มให้กลับไปหน้าเข้าเกมสำหรับคนถัดไป
+    var ended = false;
+    function replayShown() {
+      try {
+        if (S.mode !== 'result' || !UI.btnNext || !UI.btnNext.object3D.visible) return false;
+        if (window.Assess && Assess.postPending && Assess.postPending()) return false;
+        var t = (UI.btnNext.getAttribute('sq-text') || {}).text || '';
+        return /อีกครั้ง\s*↻/.test(t);
+      } catch (e) { return false; }
+    }
+    setInterval(function () {
+      if (ended || !playing() || !replayShown()) return;
+      ended = true; clearWho();
+      try {
+        if (window.UI && UI.btnNext && typeof setText === 'function') {
+          UI.btnNext._onClick = function () { location.reload(); };
+          setText(UI.btnNext, 'ออกจากระบบแล้ว · ส่งต่อให้เพื่อน ↻');
+        }
+      } catch (e) {}
+    }, 1000);
+    // (2) ออกจากหน้าสื่อ / ถอดแว่น / จอดับ นานเกิน 5 นาที → กลับมาต้องเข้าระบบใหม่
+    var hiddenAt = document.hidden ? Date.now() : 0;
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      var gone = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
+      if (gone < AWAY_LOGOUT_MS || !load()) return;
+      clearWho();
+      if (playing()) location.reload();
+      else { try { window.SQPicker.logout(); } catch (e) {} }
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

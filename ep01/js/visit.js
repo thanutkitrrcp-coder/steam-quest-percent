@@ -8,23 +8,30 @@
 
 var SQVisit = (function () {
   var KEY = 'sq_visitor', KEEP = 90 * 864e5;
-  var ROLES = [['teacher', '👩‍🏫', 'ครู'], ['admin', '🏫', 'ผู้บริหาร'], ['student_ext', '🎒', 'นักเรียน / นักศึกษา'],
+  var ROLES = [['teacher', '👩‍🏫', 'ครู'], ['admin', '🏫', 'ผู้บริหาร'], ['student_ext', '🎒', 'นักเรียน/นักศึกษา โรงเรียนอื่น'],
     ['parent', '👨‍👩‍👧', 'ผู้ปกครอง'], ['other', '🙂', 'บุคคลทั่วไป']];
   var NOTE = 'เว็บไซต์นี้เก็บสถิติการใช้งานแบบไม่ระบุตัวตน (บทบาท อุปกรณ์ และจังหวัดโดยประมาณ) เพื่อพัฒนาและรายงานการเผยแพร่สื่อการเรียนรู้ ไม่เก็บชื่อหรือข้อมูลส่วนตัว';
   var t0 = Date.now(), geo = null, geoWait = [], sentKeys = {};
 
   function $(id) { return document.getElementById(id); }
+  // โหมดผู้สนใจเก็บใน sessionStorage (หมดเมื่อปิดแท็บ) — แว่นในห้องเรียนใช้ร่วมกัน ถ้าเก็บถาวร
+  // นักเรียนคนถัดไปจะติดโหมดผู้สนใจและผลไม่ถูกบันทึก · เลขผู้สนใจ (ไม่ระบุตัวตน) เก็บถาวรเพื่อนับคนซ้ำ
+  var IDKEY = 'sq_visitor_id';
+  function vid() {
+    try { var i = localStorage.getItem(IDKEY); if (!i) { i = 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); localStorage.setItem(IDKEY, i); } return i; }
+    catch (e) { return 'v' + Date.now().toString(36); }
+  }
   function get() {
-    try { var v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && v.id && Date.now() - v.t < KEEP ? v : null; }
+    try { var v = JSON.parse(sessionStorage.getItem(KEY) || 'null'); return v && v.role && Date.now() - v.t < KEEP ? (v.id = vid(), v) : null; }
     catch (e) { return null; }
   }
   function set(role) {
-    var v = get() || { id: 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
-    v.role = role; v.t = Date.now();
-    try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {}
+    var v = { id: vid(), role: role, t: Date.now() };
+    try { sessionStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {}
     return v;
   }
-  function clear() { try { localStorage.removeItem(KEY); } catch (e) {} }
+  function clear() { try { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); } catch (e) {} }
+  try { localStorage.removeItem(KEY); } catch (e) {}   // ล้างค่าแบบถาวรจากเวอร์ชันก่อน
   function roleName(r) { for (var i = 0; i < ROLES.length; i++) if (ROLES[i][0] === r) return ROLES[i][2]; return r || ''; }
 
   // ---------- อุปกรณ์ (อ่านจากเบราว์เซอร์ ไม่ต้องถาม) ----------
@@ -123,7 +130,7 @@ var SQVisit = (function () {
     var d = $('visitDlg');
     if (!d) {
       d = document.createElement('dialog'); d.id = 'visitDlg';
-      d.innerHTML = '<h2>ทดลองใช้สื่อ STEAM QUEST</h2><p>เล่นได้ทุกตอนที่เปิดแล้ว ทั้งบนแว่น VR แท็บเล็ต มือถือ และคอมพิวเตอร์ ไม่ต้องใช้รหัส</p>' +
+      d.innerHTML = '<h2>ทดลองใช้สื่อ STEAM QUEST</h2><p>สำหรับบุคคลภายนอก เล่นได้ทุกตอนที่เปิดแล้ว ไม่ต้องใช้รหัส <b>(นักเรียนในห้องเรียน กดยกเลิก แล้วเข้าด้วยรหัสลับ)</b></p>' +
         '<p><b>คุณคือ...</b></p><div class="roles">' + ROLES.map(function (r) { return '<button type="button" data-r="' + r[0] + '">' + r[1] + ' ' + r[2] + '</button>'; }).join('') + '</div>' +
         '<p class="note">' + NOTE + '</p><div class="row"><button type="button" data-x="cancel">ยกเลิก</button><button type="button" class="solid" data-x="go" disabled>เริ่มใช้งาน</button></div>';
       document.body.appendChild(d);
@@ -156,7 +163,7 @@ var SQVisit = (function () {
       box.innerHTML = v
         ? '<div><div class="t">โหมดผู้สนใจ · ' + roleName(v.role) + '</div><div class="s">เล่นได้ทุกตอนที่เปิดแล้ว คะแนนไม่ถูกบันทึกเป็นข้อมูลนักเรียน</div></div>' +
           '<div><button type="button" data-a="role">เปลี่ยนบทบาท</button> <button type="button" data-a="out">ออก (ฉันเป็นนักเรียน)</button></div>'
-        : '<div><div class="t">ครูและผู้สนใจทั่วไป</div><div class="s">ทดลองใช้ได้ทุกตอนทันที ไม่ต้องใช้รหัส</div></div>' +
+        : '<div><div class="t">ครูและผู้สนใจทั่วไป (บุคคลภายนอก)</div><div class="s">ทดลองใช้ได้ทุกตอนทันที ไม่ต้องใช้รหัส · นักเรียนในห้องเรียน ให้เข้าด้วยห้อง เลขที่ และรหัสลับด้านบน</div></div>' +
           '<div><button type="button" class="solid" data-a="in">ทดลองใช้สื่อ →</button></div>';
       if (typeof window.render === 'function') try { window.render(false); } catch (e) {}
     }
@@ -179,7 +186,11 @@ var SQVisit = (function () {
     var card = document.querySelector('#overlay .card');
     if (card && !$('visitNote')) {
       var p = document.createElement('p'); p.id = 'visitNote';
-      p.textContent = 'โหมดผู้สนใจ (' + roleName(get().role) + '): ไม่ต้องใช้รหัส กดเริ่มได้เลย คะแนนเป็นโหมดทดลอง ไม่ปนกับข้อมูลนักเรียน';
+      p.textContent = 'โหมดผู้สนใจ (' + roleName(get().role) + '): ไม่ต้องใช้รหัส กดเริ่มได้เลย คะแนนเป็นโหมดทดลอง ไม่ปนกับข้อมูลนักเรียน ';
+      var out = document.createElement('button'); out.type = 'button'; out.textContent = 'ฉันเป็นนักเรียน (เข้าด้วยรหัส)';
+      out.style.cssText = 'margin-top:8px;display:block;width:100%;padding:10px;border-radius:10px;border:1.5px solid #FFC857;background:transparent;color:#FFC857;font:inherit;font-weight:700;cursor:pointer';
+      out.onclick = function () { clear(); location.reload(); };
+      p.appendChild(out);
       var first = $('btnVR') || $('btn2D'); card.insertBefore(p, first);
     }
     var ob = window.begin, started = false;

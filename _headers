@@ -93,6 +93,12 @@
 /:ep/js/survey.js
   Cache-Control: no-cache
 
+/:ep/js/activity.js
+  Cache-Control: no-cache
+
+/:ep/js/resume.js
+  Cache-Control: no-cache
+
 /hub/unlock.js
   Cache-Control: no-cache
 

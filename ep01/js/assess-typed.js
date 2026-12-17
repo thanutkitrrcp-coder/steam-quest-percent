@@ -147,13 +147,31 @@
       setText(UI.question, title(r.kind) + ' ข้อ ' + (r.i + 1) + '/' + r.items.length + '\n' + it.q + (extra ? '\n' + extra : ''), { border: border || C.cyan });
     };
 
+    // แก้ข้อมูลเสียจากเวอร์ชันก่อน (ผลแบบทดสอบถูกเก็บรวมใต้คีย์ "undefined" ของเครื่อง) → ลบทิ้ง
+    try { var bad = JSON.parse(localStorage.getItem('undefined') || 'null'); if (bad && typeof bad === 'object' && ('pre' in bad || 'post' in bad)) localStorage.removeItem('undefined'); } catch (e) {}
+    // นักเรียนที่เคยเล่นตอนนี้แล้วแต่ไม่ได้ทำแบบทดสอบก่อนเรียน (จากปัญหาข้างต้น) ไม่ต้องทำก่อนเรียนย้อนหลัง
+    // เพราะเรียนไปแล้ว ผลจะไม่ใช่ "ก่อนเรียน" จริง → บันทึก PRE_SKIP แล้วไปต่อ (ยังทำแบบทดสอบหลังเรียนตามปกติ)
+    var opre = A.pre;
+    A.pre = function (done) {
+      var d = this.load(), played = false;
+      try { var pg = Progress.load()[CFG.EP]; played = !!(pg && (pg.best_passed > 0 || pg.done)); } catch (e) {}
+      if (this.enabled() && !S.trial && !d.pre && !d.preMissed && played) {
+        d.preMissed = true; this.save(d);
+        Logger.add({ ep: CFG.EP, level: 'PRE_SKIP', goal_code: CFG.GOAL_CODE, question: 'played_before_pre', answer: 'skip',
+          correct: '', attempts: '', hints_used: '', time_sec: '', exp: '' });
+        return done();
+      }
+      return opre.call(this, done);
+    };
+
     A.showInput = function () {
       var r = this.run, u = r && r.cur ? r.cur.unit : '';
       setText(UI.display, 'คำตอบ: ' + (S.input || '_') + (u ? ' ' + u : ''));
       var e = document.getElementById('disp2d'); if (e) e.textContent = (S.input || '_') + (u ? ' ' + u : '');
     };
 
-    A.key = function (k) {
+    // หมายเหตุ: ห้ามใช้ชื่อ A.key — ชื่อนั้นคือคีย์บันทึกผลแบบทดสอบรายนักเรียน (assess.js) ถ้าทับจะทำให้ทุกคนในเครื่องเดียวกันใช้ผลร่วมกัน
+    A.keyIn = function (k) {
       var r = this.run; if (!r || !r.cur || r.cur.done || !r.cur.typed || r.busy) return;
       if (k === 'ตกลง') {
         if (S.input === '') { say('พิมพ์ตัวเลขก่อนนะ แล้วค่อยกด "ตกลง"'); return; }
@@ -298,7 +316,7 @@
     // ---------- เชื่อมแป้น / คำใบ้ / ถัดไป ----------
     var origKey = window.onKey;
     window.onKey = function (k) {
-      if (S.mode === 'test' && A.run && A.run.cur && A.run.cur.typed) return A.key(k);
+      if (S.mode === 'test' && A.run && A.run.cur && A.run.cur.typed) return A.keyIn(k);
       return origKey.apply(this, arguments);
     };
     function testHint() {

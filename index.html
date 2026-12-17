@@ -191,8 +191,8 @@ var SID = '', wasOpen = {};
 
 function readSaved() {
   try {
-    var s = JSON.parse(localStorage.getItem('sq_login') || 'null'), t = +localStorage.getItem('sq_login_t') || 0;
-    // เลขที่จำไว้ 3 ชั่วโมง (คนถัดไปที่ใช้เครื่องนี้ต้องแตะเลือกเลขที่ของตัวเองใหม่) · ห้องจำไว้เสมอ
+    var s = JSON.parse(localStorage.getItem('sq_login') || 'null'), t = 0; try { t = +sessionStorage.getItem('sq_login_t') || 0; } catch (e) {}
+    // เลขที่จำไว้เฉพาะแท็บนี้ (ปิดหน้าเว็บแล้วคนถัดไปต้องเลือกเลขที่ใหม่) · ห้องจำไว้เสมอ
     if (s) { $('room').value = s.room || ''; $('no').value = t && Date.now() - t < 3 * 3600e3 ? s.no || '' : ''; }
   } catch (e) {}
 }
