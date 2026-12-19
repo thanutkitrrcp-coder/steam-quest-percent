@@ -7,7 +7,7 @@
   var BEAT_MS = 30000;
   var A = {
     sid: null, sess: null, seq: 0, last: '', lastLevel: '', lastAt: 0,
-    act: 0, hid: 0, mark: Date.now(), vis: !document.hidden, timer: null
+    act: 0, hid: 0, mark: Date.now(), vis: true, timer: null
   };
 
   function on() {
@@ -63,12 +63,16 @@
     Logger.add._act = true;
   }, 500);
 
-  document.addEventListener('visibilitychange', function () {
+  // ใช้สถานะจาก picker.js (รู้ว่าอยู่ใน VR) · ไม่มี picker → ใช้การซ่อนหน้าเว็บตามปกติ
+  function onPresence(awayNow) {
     tick();
-    A.vis = !document.hidden;
-    send(A.vis ? 'back' : 'away', !A.vis);
-    if (A.vis) later();
-  });
+    var vis = !awayNow; if (vis === A.vis) return;
+    A.vis = vis;
+    send(vis ? 'back' : 'away', !vis);
+    if (vis) later();
+  }
+  window.addEventListener('sq-presence', function (e) { onPresence(e.detail.away); });
+  document.addEventListener('visibilitychange', function () { if (!window.SQPresence) onPresence(document.hidden); });
   window.addEventListener('pagehide', function () { tick(); A.vis = false; send('close', true); });
 
   // เริ่มเมื่อนักเรียนกดเริ่ม (S.sid ถูกตั้งใน begin)

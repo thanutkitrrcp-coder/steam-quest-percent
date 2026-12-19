@@ -207,7 +207,6 @@
     function replayShown() {
       try {
         if (S.mode !== 'result' || !UI.btnNext || !UI.btnNext.object3D.visible) return false;
-        if (window.Assess && Assess.postPending && Assess.postPending()) return false;
         var t = (UI.btnNext.getAttribute('sq-text') || {}).text || '';
         return /อีกครั้ง\s*↻/.test(t);
       } catch (e) { return false; }
@@ -223,15 +222,41 @@
       } catch (e) {}
     }, 1000);
     // (2) ออกจากหน้าสื่อ / ถอดแว่น / จอดับ นานเกิน 5 นาที → กลับมาต้องเข้าระบบใหม่
-    var hiddenAt = document.hidden ? Date.now() : 0;
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) { hiddenAt = Date.now(); return; }
-      var gone = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
-      if (gone < AWAY_LOGOUT_MS || !load()) return;
+    window.addEventListener('sq-presence', function (e) {
+      if (e.detail.away || e.detail.gone < AWAY_LOGOUT_MS || !load()) return;
       clearWho();
       if (playing()) location.reload();
-      else { try { window.SQPicker.logout(); } catch (e) {} }
+      else { try { window.SQPicker.logout(); } catch (er) {} }
     });
   }
+
+  // ---------- อยู่ในสื่อหรือไม่ (รองรับ VR) ----------
+  // ขณะอยู่ใน VR หน้าเว็บ 2D อาจถูกนับว่า "ซ่อน" ทั้งที่นักเรียนเล่นอยู่ จึงดูสถานะของเซสชัน VR แทน
+  // away = ออกจากหน้าสื่อจริง: สลับแอป/ปิดจอ (นอก VR) หรือเซสชัน VR ถูกซ่อน (ถอดแว่น/เมนูระบบ)
+  (function presence() {
+    var xrHidden = false, away = null, since = Date.now();
+    function inXR() { try { return !!(window.SQ && SQ.inXR); } catch (e) { return false; } }
+    function calc() { return inXR() ? xrHidden : document.hidden; }
+    function update() {
+      var a = calc(); if (a === away) return;
+      var now = Date.now(), gone = away ? now - since : 0;
+      away = a; since = now;
+      try { window.dispatchEvent(new CustomEvent('sq-presence', { detail: { away: a, gone: gone } })); } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', function () { setTimeout(update, 50); });
+    setInterval(function () {
+      try {
+        var sc = document.querySelector('a-scene'), ses = sc && sc.renderer && sc.renderer.xr && sc.renderer.xr.getSession && sc.renderer.xr.getSession();
+        if (ses && !ses._sqv) {
+          ses._sqv = 1;
+          ses.addEventListener('visibilitychange', function () { xrHidden = ses.visibilityState === 'hidden'; update(); });
+          ses.addEventListener('end', function () { xrHidden = false; setTimeout(update, 300); });
+        }
+      } catch (e) {}
+      update();
+    }, 1000);
+    update();
+    window.SQPresence = { away: function () { return !!away; }, since: function () { return since; } };
+  })();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
