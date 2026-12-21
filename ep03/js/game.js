@@ -257,7 +257,8 @@ function updateAnims(t) {
   updateEnv(t, dt); Tweens.tick(dt); updateCells(dt); updateCast(t, dt); updateCutscene(t, dt);
   Story.power += (Story.powerTarget - Story.power) * Math.min(1, dt * 1.5);
   if (Story.scene === 'lab') updateLab(t, dt);
-  if (percy) {
+  if (percy && window.figPercyMotion) figPercyMotion(t, dt);
+  else if (percy) {
     percy.object3D.position.y = 0.88 + Math.sin(t * 1.8) * 0.025; percy.object3D.rotation.y = Math.sin(t * 0.7) * 0.25;
     if (percy.arms && percy.arms.length === 2) { percy.arms[0].rotation.z = -0.5 + Math.sin(t * 3) * 0.15; percy.arms[1].rotation.z = 0.5 + Math.sin(t * 3 + 1) * 0.35; }
   }

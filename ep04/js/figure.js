@@ -1298,3 +1298,19 @@ window.buildPercy = function (parent) {
     try { figPercyAttach(me.object3D, g); } catch (e) { console.warn('percy glb', e); }
   });
 };
+// จังหวะลอยของเพอร์ซี่: ลอยช้า นิ่งขึ้น · ตอนพูดหันหน้าหาผู้ชมและขยับแขนประกอบเบา ๆ (ค่อย ๆ เปลี่ยน ไม่สะดุด)
+var _figPM = { sp: 0, yaw: 0 };
+window.figPercyMotion = function (t, dt) {
+  if (!percy || !percy.object3D) return;
+  var o = percy.object3D, M = _figPM, k = 1 - Math.exp(-(dt || 0.016) * 3.5), talk = false;
+  try { talk = window.S && S.mode === 'dialog' && typeof Cast !== 'undefined' && Cast.speaker === 'เพอร์ซี่'; } catch (e) {}
+  M.sp += ((talk ? 1 : 0) - M.sp) * k;
+  var sp = M.sp, idleYaw = Math.sin(t * 0.45) * 0.14 + Math.sin(t * 0.23) * 0.05;
+  M.yaw += (idleYaw * (1 - sp) - M.yaw) * k;
+  o.position.y = 0.88 + Math.sin(t * 1.5) * 0.013 * (1 - 0.35 * sp);
+  o.rotation.set(Math.sin(t * 4.2) * 0.025 * sp, M.yaw, Math.sin(t * 0.8) * 0.03 * (1 - sp));
+  if (percy.arms && percy.arms.length === 2) {
+    percy.arms[0].rotation.z = -0.5 + Math.sin(t * 1.5) * 0.06 - sp * (0.1 + Math.sin(t * 2.6) * 0.08);
+    percy.arms[1].rotation.z = 0.5 + Math.sin(t * 1.5 + 0.8) * 0.06 + sp * (0.35 + Math.sin(t * 2.2 + 1) * 0.12);
+  }
+};

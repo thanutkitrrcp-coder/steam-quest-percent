@@ -235,16 +235,21 @@
       }
       var portrait = innerWidth < innerHeight, s = portrait ? 1.0 : 0.8;
       var talk = window.S && S.mode === 'dialog';
+      var tx, ty, tz;
       if (talk) {
         // ระหว่างบทสนทนา: ลอยระดับสายตาข้างตัวละคร ไม่ถูกแถบคำพูดด้านล่างบัง
-        percyHolder.position.set(portrait ? -0.62 : -0.5, portrait ? 0.38 : 0.42, portrait ? -0.95 : -1.15);
+        tx = portrait ? -0.62 : -0.5; ty = portrait ? 0.38 : 0.42; tz = portrait ? -0.95 : -1.15;
       } else {
-        percyHolder.position.set(portrait ? -0.84 : -0.74, portrait ? -0.05 : 0.02, portrait ? -0.85 : -1.0);
+        tx = portrait ? -0.84 : -0.74; ty = portrait ? -0.05 : 0.02; tz = portrait ? -0.85 : -1.0;
       }
       percyHolder.rotation.set(0, 0.38, 0);
-      // ตอนเพอร์ซี่เป็นผู้พูด ขยายตัวเล็กน้อย ให้รู้ว่าใครกำลังพูด
-      if (talk && window.Cast && /เพอร์ซี่/.test(Cast.speaker || '')) s *= 1.18;
-      percyHolder.scale.set(s, s, s);
+      // ตอนเพอร์ซี่เป็นผู้พูด ขยายตัวเล็กน้อย ให้รู้ว่าใครกำลังพูด (ค่อย ๆ เปลี่ยน ไม่กระโดด)
+      if (talk && window.Cast && /เพอร์ซี่/.test(Cast.speaker || '')) s *= 1.08;
+      var now = performance.now(), fresh = o.parent !== percyHolder || !percyHolder._t || now - percyHolder._t > 500;
+      var k = fresh ? 1 : 1 - Math.exp(-(now - percyHolder._t) / 1000 * 5); percyHolder._t = now;
+      var P = percyHolder.position, sc0 = percyHolder.scale.x;
+      P.set(P.x + (tx - P.x) * k, P.y + (ty - P.y) * k, P.z + (tz - P.z) * k);
+      sc0 += (s - sc0) * k; percyHolder.scale.set(sc0, sc0, sc0);
       percyHolder.visible = true;
       if (o.parent !== percyHolder) percyHolder.add(o);
       o.visible = true;
