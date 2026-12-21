@@ -1254,7 +1254,7 @@ function figPercyAttach(o, gltf) {
   // ---- โครงกระดูก ----
   var root = new THREE.Bone(), bL = new THREE.Bone(), bR = new THREE.Bone(), pv = figPercyXf(A.pivot);
   bL.position.set(-pv[0], pv[1], pv[2]); bR.position.set(pv[0], pv[1], pv[2]); root.add(bL); root.add(bR);
-  var body = new THREE.SkinnedMesh(geo, mat); body.add(root); body.bind(new THREE.Skeleton([root, bL, bR])); body.frustumCulled = false;
+  var body = new THREE.SkinnedMesh(geo, mat); body.add(root); body.updateMatrixWorld(true); body.bind(new THREE.Skeleton([root, bL, bR])); body.frustumCulled = false;
   body.name = 'percyGLB';
   // ---- ล้างของเดิม แล้วใส่ของใหม่ ----
   var oldCol = '#00E5FF';
@@ -1376,6 +1376,95 @@ function figMaxAttach(M, gltf) {
     figLoadGLB(FIG_MAX.base + FIG_MAX.file[figPickLod()], function (g) {
       busy = false; if (!g) { M._fig = 'fail'; return; }
       try { figMaxAttach(M, g); } catch (e) { M._fig = 'fail'; console.warn('max glb', e); }
+    });
+  }, 500);
+})();
+
+// =====================================================================
+// ซีโร่ (EP05 · เงาที่พุ่งผ่านตอนไฟดับ) แบบโมเดล 3 มิติ แทนภาพ 2 มิติ · วงรอบเดิมยังสั่ง position.x / opacity / visible
+// =====================================================================
+var FIG_ZERO = {
+  base: '../hub/char/',
+  file: { ultra: 'zero_hi.glb', high: 'zero_hi.glb', medium: 'zero_hi.glb', vr: 'zero_low.glb', low: 'zero_low.glb' },
+  height: 1.36, lean: 0.22, trail: [[0.22, 0.32], [0.44, 0.16], [0.66, 0.07]]   // [ระยะตามหลัง, ความทึบ] ของภาพติดตา
+};
+// น้ำหนักกระดูกวิ่ง: ขา 2 ท่อน (ต้นขา/หน้าแข้ง) · แขน · ชายผ้าคลุม (ปลิวไปข้างหลัง)
+function figZeroWeights(geo) {
+  var pos = geo.attributes.position, n = pos.count, V = THREE.Vector3;
+  var ss = function (a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  var seg = function (p, a, b) { var ab = b.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / ab.lengthSq())); return { d: p.distanceTo(a.clone().add(ab.multiplyScalar(t))), t: t }; };
+  var legJ = function (sg) { return [new V(sg * 0.075, 0.60, 0.05), new V(sg * 0.085, 0.36, 0.08), new V(sg * 0.10, 0.12, 0.09), new V(sg * 0.10, 0.04, 0.17)]; };
+  var LJ = { '-1': legJ(-1), '1': legJ(1) }, LR = [0.075, 0.07, 0.13];
+  // กระดูก: 0 root · 1 ต้นขาซ้าย 2 แข้งซ้าย · 3 ต้นขาขวา 4 แข้งขวา · 5 แขนซ้าย 6 แขนขวา · 7 ผ้าคลุม
+  var si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), p = new V();
+  for (var i = 0; i < n; i++) {
+    p.fromBufferAttribute(pos, i); var sg = p.x < 0 ? -1 : 1, J = LJ[sg], best = 9, bs = 0, bt = 0;
+    for (var k = 0; k < 3; k++) { var r = seg(p, J[k], J[k + 1]), d = r.d / LR[k]; if (d < best) { best = d; bs = k; bt = r.t; } }
+    var wl = Math.max(1 - ss(0.8, 1.35, best), (1 - ss(0.15, 0.19, p.y)) * (1 - ss(1.3, 1.6, best))), shin = bs === 0 ? ss(0.8, 1.0, bt) : 1;   // ใต้ชายผ้า = รองเท้าทั้งหมด
+    var ar = seg(p, new V(sg * 0.165, 0.90, 0.07), new V(sg * 0.185, 0.55, 0.125));   // แกนแขนเสื้อจริง (วัดจากภาพตัดขวาง)
+    var wa = (1 - ss(0.068, 0.092, ar.d)) * ss(0.148, 0.162, p.x * sg) * (1 - ss(0.92, 0.97, p.y));
+    var tot = wl + wa; if (tot > 1) { wl /= tot; wa /= tot; tot = 1; }
+    var wc = (1 - tot) * ss(0.85, 0.3, p.y) * (1 - 0.8 * ss(-0.04, 0.18, p.z)) * (1 - wl), wr = 1 - tot - wc;   // แผงหน้าเสื้อคลุมไม่ปลิว · ใกล้ขาไม่ปลิว
+    var th = sg < 0 ? 1 : 3, o = i * 4;
+    si[o] = 0; sw[o] = wr; si[o + 1] = th; sw[o + 1] = wl * (1 - shin); si[o + 2] = th + 1; sw[o + 2] = wl * shin; si[o + 3] = wa > wc ? (sg < 0 ? 5 : 6) : 7; sw[o + 3] = Math.max(wa, wc);
+    if (wa > 0 && wc > 0) sw[o] += Math.min(wa, wc);                  // ส่วนที่ไม่ได้ใช้คืนให้ลำตัว
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+}
+function figZeroRunner(geo, mat) {
+  var B = function (x, y, z, par) { var b = new THREE.Bone(); b.position.set(x, y, z); if (par) par.add(b); return b; };
+  var root = B(0, 0, 0);
+  var thL = B(-0.075, 0.60, 0.05, root), shL = B(-0.01, -0.24, 0.03, thL), thR = B(0.075, 0.60, 0.05, root), shR = B(0.01, -0.24, 0.03, thR);
+  var arL = B(-0.165, 0.90, 0.07, root), arR = B(0.165, 0.90, 0.07, root), cape = B(0, 0.95, -0.02, root);
+  var mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(root); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton([root, thL, shL, thR, shR, arL, arR, cape])); mesh.frustumCulled = false;
+  mesh.pose = function (ph) {                                         // ph = เฟสการวิ่ง (เรเดียน)
+    var s = Math.sin(ph), c = Math.cos(ph);
+    thL.rotation.x = -0.6 * s; thR.rotation.x = 0.6 * s;
+    shL.rotation.x = 0.2 + 0.8 * Math.max(0, Math.sin(ph + 1.9)); shR.rotation.x = 0.2 + 0.8 * Math.max(0, Math.sin(ph + 1.9 + Math.PI));
+    arL.rotation.x = 0.45 * s; arR.rotation.x = -0.45 * s; arL.rotation.z = -0.12; arR.rotation.z = 0.12;
+    cape.rotation.x = 0.3 + Math.sin(ph * 2) * 0.05 + c * 0.025;
+  };
+  return mesh;
+}
+function figZeroAttach(H, gltf) {
+  var plane = H.mesh, par = plane.parent, src = null; if (!par) return false;
+  gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(function (m) { if (m.isMesh && !src) src = m; });
+  if (!src) return false;
+  var Z = FIG_ZERO, geo = src.geometry.clone(); geo.applyMatrix4(src.matrixWorld); geo.computeBoundingBox();
+  var bb = geo.boundingBox, s = Z.height / (bb.max.y - bb.min.y);
+  geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); geo.scale(s, s, s);
+  figZeroWeights(geo);
+  var base = src.material.clone(); base.metalness = 0; base.roughness = Math.max(0.5, base.roughness);
+  if (base.map) { base.emissiveMap = base.map; base.emissive = new THREE.Color(0xFFFFFF); base.emissiveIntensity = 0.3; }
+  base.transparent = true;
+  var g = new THREE.Group(); g.position.copy(plane.position); g.visible = false; g.material = { opacity: 0 };
+  var ro = plane.renderOrder || 7, figs = [];
+  [[0, 1]].concat(Z.trail).forEach(function (tr, i) {
+    var m = base.clone(); if (i) { m.depthWrite = false; m.color = new THREE.Color(0x6A7CFF); m.emissive = new THREE.Color(0x3FE0FF); }
+    var mesh = figZeroRunner(geo, m); mesh.renderOrder = ro + (i ? 0 : 1);
+    var holder = new THREE.Group(); holder.position.set(-tr[0], -plane.position.y, 0); holder.rotation.set(0, Math.PI / 2, 0);
+    var lean = new THREE.Group(); lean.rotation.x = Z.lean; lean.add(mesh); holder.add(lean); g.add(holder);
+    figs.push({ m: m, k: tr[1], h: holder, r: mesh });
+  });
+  figs[0].r.onBeforeRender = function () {
+    var t = performance.now() / 1000, op = Math.min(1, g.material.opacity * 1.05);
+    figs.forEach(function (f, i) {
+      var ph = t * 15 - i * 0.55; f.r.pose(ph); f.m.opacity = op * f.k;
+      f.h.position.y = -plane.position.y + Math.abs(Math.cos(ph)) * 0.04;   // ลอยขึ้นตอนสลับเท้า
+    });
+  };
+  par.remove(plane); par.add(g); H.mesh = g; H._fig = true;
+  return true;
+}
+(function () {
+  var busy = false;
+  setInterval(function () {
+    if (busy || window.FIG_ZERO_OFF || !window.THREE || !THREE.GLTFLoader) return;
+    var L = window.Lab; if (!L || !L.hood || L.hood._fig || !L.hood.mesh || !L.hood.mesh.parent) return;
+    var H = L.hood; busy = true;
+    figLoadGLB(FIG_ZERO.base + FIG_ZERO.file[figPickLod()], function (g) {
+      busy = false; if (!g) { H._fig = 'fail'; return; }
+      try { figZeroAttach(H, g); } catch (e) { H._fig = 'fail'; console.warn('zero glb', e); }
     });
   }, 500);
 })();
