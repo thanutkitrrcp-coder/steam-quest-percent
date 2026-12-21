@@ -1314,3 +1314,68 @@ window.figPercyMotion = function (t, dt) {
     percy.arms[1].rotation.z = 0.5 + Math.sin(t * 1.5 + 0.8) * 0.06 + sp * (0.35 + Math.sin(t * 2.2 + 1) * 0.12);
   }
 };
+
+// =====================================================================
+// แม็กซ์ = โฮโลแกรม 3 มิติ (แทนภาพ 2 มิติเดิม) · ฉาก EP05–07 ไม่ต้องแก้: วงรอบเดิมยังสั่ง opacity / visible / position.y ได้
+// =====================================================================
+var FIG_MAX = {
+  base: '../hub/char/',
+  file: { ultra: 'max_hi.glb', high: 'max_hi.glb', medium: 'max_hi.glb', vr: 'max_vr.glb', low: 'max_low.glb' },
+  height: 1.78, foot: 0.125                                           // ยืนบนแท่นฉาย (ผิวบนแท่นสูง 0.12 ม.)
+};
+function figHoloMat(tex, tint) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: tex }, tint: { value: new THREE.Color(tint) }, opacity: { value: 0 }, time: { value: 0 } },
+    vertexShader: [
+      'varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vY;',
+      'void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.0); vV = mv.xyz; vN = normalMatrix * normal;',
+      '  vY = (modelMatrix * vec4(position,1.0)).y; gl_Position = projectionMatrix * mv; }'].join('\n'),
+    fragmentShader: [
+      'uniform sampler2D map; uniform vec3 tint; uniform float opacity; uniform float time;',
+      'varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vY;',
+      'void main(){',
+      '  vec3 c = texture2D(map, vUv).rgb;',
+      '  float fres = pow(1.0 - abs(dot(normalize(vN), normalize(-vV))), 2.2);',
+      '  float scan = 0.84 + 0.16 * sin(vY * 380.0 - time * 5.0);',
+      '  float band = exp(-pow((fract(vY * 0.45 - time * 0.22) - 0.5) * 16.0, 2.0));',
+      '  vec3 col = mix(c * 1.35 + 0.02, tint, 0.12) * scan + tint * (fres * 1.1 + band * 0.25);',
+      '  gl_FragColor = vec4(col, opacity * (0.86 + 0.14 * fres));',
+      '  #include <colorspace_fragment>',
+      '}'].join('\n'),
+    transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth, toneMapped: false
+  });
+}
+function figMaxAttach(M, gltf) {
+  var holo = M.mesh, par = holo.parent, src = null; if (!par) return false;
+  gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(function (m) { if (m.isMesh && !src) src = m; });
+  if (!src) return false;
+  var geo = src.geometry.clone(); geo.applyMatrix4(src.matrixWorld); geo.computeBoundingBox();
+  var bb = geo.boundingBox, s = FIG_MAX.height / (bb.max.y - bb.min.y);
+  geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); geo.scale(s, s, s);
+  var tint = M.beam && M.beam.material ? '#' + M.beam.material.color.getHexString() : '#6FD8FF';
+  var mat = figHoloMat(src.material.map, tint), ro = holo.renderOrder || 6;
+  var g = new THREE.Group(); g.position.copy(holo.position); g.rotation.copy(holo.rotation); g.visible = false;
+  g.material = { opacity: 0 };                                       // วงรอบเดิมเขียนค่า opacity ที่นี่
+  var inner = new THREE.Group(); inner.position.y = FIG_MAX.foot - holo.position.y; g.add(inner);
+  var pre = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false }));   // เขียนความลึกก่อน → ไม่เห็นด้านในตัวเอง
+  pre.renderOrder = ro; var body = new THREE.Mesh(geo, mat); body.renderOrder = ro + 1;
+  inner.add(pre); inner.add(body);
+  body.onBeforeRender = function () {
+    var t = performance.now() / 1000; mat.uniforms.opacity.value = Math.min(1, g.material.opacity * 1.05); mat.uniforms.time.value = t;
+    inner.scale.set(1, 1 + Math.sin(t * 1.4) * 0.004, 1); inner.rotation.y = Math.sin(t * 0.35) * 0.05;
+  };
+  par.remove(holo); par.add(g); M.mesh = g; M._fig = true;
+  return true;
+}
+(function () {
+  var busy = false;
+  setInterval(function () {
+    if (busy || window.FIG_MAX_OFF || !window.THREE || !THREE.GLTFLoader) return;
+    var L = window.Lab; if (!L || !L.max || L.max._fig || !L.max.mesh || !L.max.mesh.parent) return;
+    var M = L.max; busy = true;
+    figLoadGLB(FIG_MAX.base + FIG_MAX.file[figPickLod()], function (g) {
+      busy = false; if (!g) { M._fig = 'fail'; return; }
+      try { figMaxAttach(M, g); } catch (e) { M._fig = 'fail'; console.warn('max glb', e); }
+    });
+  }, 500);
+})();
