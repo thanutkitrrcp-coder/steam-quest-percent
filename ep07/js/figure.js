@@ -1150,3 +1150,151 @@ function figAttachGLB(rig, cfg, gltf) {
     return rig;
   };
 })();
+
+// =====================================================================
+// เพอร์ซี่ (หุ่นยนต์คู่หู) แบบโมเดล GLB · เกมเดิมไม่ต้องรู้: percy.arms / percyEyes / percyEyeColor ใช้ได้เหมือนเดิม
+// หน้าจอใบหน้าเป็นภาพวาดสด (ลบหน้าที่ติดมากับไฟล์ออกแล้ว) → กะพริบตา ขยับปาก เปลี่ยนสีหน้าได้
+// =====================================================================
+var FIG_PERCY = {
+  base: '../hub/char/',
+  file: { ultra: 'percy_hi.glb', high: 'percy_hi.glb', medium: 'percy_hi.glb', vr: 'percy_vr.glb', low: 'percy_low.glb' },
+  H: 0.966, height: 0.375, bottom: -0.215, zc: -0.08, lift: 0.16,          // พิกัดในไฟล์ → พิกัดเดิมของเพอร์ซี่ (หัวที่ y≈0, ไอพ่นที่ -0.215)
+  arm: { x0: 0.18, x1: 0.205, y0: 0.29, y1: 0.32, pivot: [0.205, 0.262, 0.09] },
+  screen: { cy: 0.594, a: 0.235, b: 0.16, zmin: 0.1 },
+  antenna: [[0.244, 0.966, 0.062], [-0.238, 0.966, 0.063]]
+};
+var _figPercyOld = window.buildPercy;
+function figPercyXf(p) { var F = FIG_PERCY, s = F.height / F.H; return [p[0] * s, p[1] * s + F.bottom, (p[2] - F.zc) * s]; }
+function figPercyFace() {
+  var cv = document.createElement('canvas'); cv.width = 512; cv.height = 352;
+  var tex = new THREE.CanvasTexture(cv); if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
+  var F = { cv: cv, ctx: cv.getContext('2d'), tex: tex, col: '#00E5FF', expr: 'normal', key: '', blinkAt: 1.5, talk: 0, lineKey: '', lineT: -9 };
+  F.draw = function (open, mouth, t) {
+    var c = F.ctx, W = 512, H = 352, ex = F.expr, col = F.col;
+    var key = ex + col + (open * 10 | 0) + (mouth * 6 | 0) + (ex === 'glitch' ? (t * 14 | 0) : '');
+    if (key === F.key) return; F.key = key;
+    c.clearRect(0, 0, W, H);
+    var sx = 13, sy = 9, sw = 486, sh = 334;                         // จอใบหน้า (ปิดลายเดิมของไฟล์ให้เรียบ)
+    c.save(); c.beginPath(); if (c.roundRect) c.roundRect(sx, sy, sw, sh, 150); else c.ellipse(W / 2, H / 2, sw / 2, sh / 2, 0, 0, Math.PI * 2);
+    var gr = c.createLinearGradient(0, sy, 0, sy + sh); gr.addColorStop(0, '#16203F'); gr.addColorStop(0.55, '#0B1230'); gr.addColorStop(1, '#070C22');
+    c.fillStyle = gr; c.fill(); c.clip();
+    var hl = c.createRadialGradient(W * 0.36, H * 0.2, 4, W * 0.36, H * 0.2, 120); hl.addColorStop(0, 'rgba(190,210,255,0.22)'); hl.addColorStop(1, 'rgba(190,210,255,0)');
+    c.fillStyle = hl; c.fillRect(0, 0, W, H);
+    if (ex === 'off') { c.restore(); tex.needsUpdate = true; return; }
+    c.fillStyle = col; c.strokeStyle = col; c.lineCap = 'round'; c.lineJoin = 'round'; c.shadowColor = col; c.shadowBlur = 16;
+    var ey = sy + 0.47 * sh, L = sx + 0.3 * sw, R = sx + 0.7 * sw, rx = 31, ry = 60;
+    if (ex === 'glitch') { var j = Math.sin(t * 37) * 6; L += j; R += j; }
+    function oval(x, s) { c.beginPath(); c.ellipse(x, ey, rx, Math.max(5, ry * s), 0, 0, Math.PI * 2); c.fill(); }
+    function arc(x, y, r, a0, a1, w) { c.lineWidth = w; c.beginPath(); c.arc(x, y, r, a0, a1); c.stroke(); }
+    if (ex === 'happy') { arc(L, ey + 22, 34, Math.PI * 1.12, Math.PI * 1.88, 14); arc(R, ey + 22, 34, Math.PI * 1.12, Math.PI * 1.88, 14); }
+    else if (ex === 'thinking') {
+      c.lineWidth = 14; c.beginPath(); c.moveTo(L - 34, ey - 8); c.lineTo(L + 32, ey + 10); c.stroke();
+      arc(R, ey + 26, 32, Math.PI * 1.15, Math.PI * 1.85, 13); arc(R + 44, ey - 48, 13, Math.PI * 1.0, Math.PI * 1.7, 8);
+    } else if (ex === 'glitch') {
+      c.lineWidth = 13; c.beginPath(); c.ellipse(L, ey, 27, 46, 0, 0, Math.PI * 2); c.stroke(); c.beginPath(); c.ellipse(R, ey, 27, 46, 0, 0, Math.PI * 2); c.stroke();
+    } else { oval(L, open); oval(R, open); }
+    var my = sy + 0.72 * sh, mx = W / 2;
+    if (mouth > 0.05) { c.beginPath(); c.ellipse(mx, my, 26 + mouth * 6, 5 + mouth * 20, 0, 0, Math.PI * 2); c.fill(); }
+    else if (ex === 'thinking') arc(mx, my + 28, 30, Math.PI * 1.22, Math.PI * 1.78, 12);
+    else if (ex === 'glitch') { c.lineWidth = 12; c.beginPath(); c.moveTo(mx - 30, my); c.lineTo(mx + 30, my); c.stroke(); }
+    else arc(mx, my - 26, ex === 'happy' ? 46 : 40, Math.PI * 0.22, Math.PI * 0.78, 13);
+    if (ex === 'glitch') {
+      c.shadowBlur = 0; c.globalAlpha = 0.3;
+      for (var k = 0; k < 4; k++) { var yy = ((t * 97 + k * 71) % 1) * H; c.fillRect(0, yy, W, 3); }
+    }
+    c.restore(); tex.needsUpdate = true;
+  };
+  F.update = function (t) {
+    if (t > F.blinkAt + 0.14) F.blinkAt = t + 2.2 + Math.random() * 3;
+    var bl = t > F.blinkAt ? Math.sin(Math.min(1, (t - F.blinkAt) / 0.14) * Math.PI) : 0;
+    var talking = false;
+    try {
+      if (typeof Cast !== 'undefined' && Cast.speaker === 'เพอร์ซี่') {
+        var lk = (window.S && S.dialog ? (S.dialog.vkey || '') + ':' + S.di : '') + (window.UI && UI.dialog ? '' : '');
+        if (lk !== F.lineKey) { F.lineKey = lk; F.lineT = t; }
+        talking = (typeof DlgVoice !== 'undefined' && DlgVoice.playing) || t - F.lineT < 1.6;
+      } else F.lineKey = '';
+    } catch (e) {}
+    var mouth = talking ? Math.max(0, Math.sin(t * 13) * 0.6 + Math.sin(t * 7.3) * 0.4) : 0;
+    F.draw(1 - bl, mouth, t);
+  };
+  return F;
+}
+function figPercyAttach(o, gltf) {
+  var P = FIG_PERCY, A = P.arm, SC = P.screen, src = null; gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse(function (m) { if (m.isMesh && !src) src = m; });
+  if (!src) return false;
+  var geo = src.geometry.clone(); geo.applyMatrix4(src.matrixWorld);       // พิกัดไฟล์ (เมตรของไฟล์, y ขึ้น, z หน้า)
+  var pos = geo.attributes.position, nor = geo.attributes.normal, n = pos.count, idx = geo.index;
+  var ss = function (a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // ---- น้ำหนักแขน (ตัวแข็ง: ลำตัว / แขนซ้าย / แขนขวา) ----
+  var si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  for (var i = 0; i < n; i++) {
+    var x = pos.getX(i), y = pos.getY(i), w = ss(A.x0, A.x1, Math.abs(x)) * (1 - ss(A.y0, A.y1, y));
+    si[i * 4] = 0; si[i * 4 + 1] = x < 0 ? 1 : 2; sw[i * 4] = 1 - w; sw[i * 4 + 1] = w;
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  // ---- ผิวจอหน้า (ตามความโค้งจริงของจอ) สำหรับวาดใบหน้า ----
+  var fp = [], fu = [], ia = idx ? idx.array : null, tc = idx ? idx.count : n;
+  var inScr = function (k) { var ex = pos.getX(k) / SC.a, ey = (pos.getY(k) - SC.cy) / SC.b; return ex * ex + ey * ey < 1.04 && pos.getZ(k) > SC.zmin && nor.getZ(k) > 0.15; };
+  for (var f = 0; f < tc; f += 3) {
+    var a = ia ? ia[f] : f, b = ia ? ia[f + 1] : f + 1, c = ia ? ia[f + 2] : f + 2;
+    if (!(inScr(a) && inScr(b) && inScr(c))) continue;
+    [a, b, c].forEach(function (k) {
+      var px = pos.getX(k) + nor.getX(k) * 0.004, py = pos.getY(k) + nor.getY(k) * 0.004, pz = pos.getZ(k) + nor.getZ(k) * 0.004;
+      fp.push(px, py, pz); fu.push((px / SC.a + 1) / 2, ((py - SC.cy) / SC.b + 1) / 2);
+    });
+  }
+  var s = P.height / P.H, M = new THREE.Matrix4().makeTranslation(0, P.bottom, -P.zc * s).multiply(new THREE.Matrix4().makeScale(s, s, s));
+  geo.applyMatrix4(M);
+  // ---- วัสดุ ----
+  var mat = src.material.clone(); mat.metalness = 0; mat.roughness = Math.max(0.35, mat.roughness);
+  if ('specularIntensity' in mat) mat.specularIntensity = 0.5;
+  if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = P.lift; }
+  // ---- โครงกระดูก ----
+  var root = new THREE.Bone(), bL = new THREE.Bone(), bR = new THREE.Bone(), pv = figPercyXf(A.pivot);
+  bL.position.set(-pv[0], pv[1], pv[2]); bR.position.set(pv[0], pv[1], pv[2]); root.add(bL); root.add(bR);
+  var body = new THREE.SkinnedMesh(geo, mat); body.add(root); body.bind(new THREE.Skeleton([root, bL, bR])); body.frustumCulled = false;
+  body.name = 'percyGLB';
+  // ---- ล้างของเดิม แล้วใส่ของใหม่ ----
+  var oldCol = '#00E5FF';
+  try { if (percyEyes[0] && percyEyes[0].material) oldCol = '#' + percyEyes[0].material.color.getHexString(); } catch (e) {}
+  for (var k = o.children.length - 1; k >= 0; k--) { var ch = o.children[k]; o.remove(ch); }
+  o.add(body);
+  var face = figPercyFace(); face.col = oldCol; face.expr = oldCol.toLowerCase() === '#141c44' ? 'off' : 'normal';
+  if (fp.length) {
+    var fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2));
+    fg.applyMatrix4(M);
+    var fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ map: face.tex, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    fm.renderOrder = 2; o.add(fm);
+  }
+  if (typeof dotTex === 'function') {                                 // แสงไอพ่นและหลอดเสาอากาศ
+    var glow = function (col, op) { return new THREE.SpriteMaterial({ map: dotTex(), color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending }); };
+    var thr = new THREE.Sprite(glow('#7FF4FF', 0.8)); thr.position.set(0, P.bottom - 0.012, 0); thr.scale.set(0.12, 0.09, 1); o.add(thr);
+    P.antenna.forEach(function (q) { var a2 = figPercyXf(q), g2 = new THREE.Sprite(glow('#FF7A90', 0.75)); g2.position.set(a2[0], a2[1] - 0.008, a2[2]); g2.scale.setScalar(0.045); o.add(g2); });
+  }
+  // ---- เกมยังสั่ง percy.arms[i].rotation.z และ percyEyeColor(...) ได้เหมือนเดิม ----
+  var drv = [new THREE.Object3D(), new THREE.Object3D()]; drv[0].rotation.z = -0.5; drv[1].rotation.z = 0.5;
+  percy.arms = drv;
+  percyEyes.length = 0;
+  percyEyes.push({ material: { color: { set: function (hex) {
+    var h = String(hex).toLowerCase(); face.col = hex;
+    face.expr = h === '#141c44' ? 'off' : h === '#ff4bb4' ? 'glitch' : (face.expr === 'off' || face.expr === 'glitch') ? 'normal' : face.expr;
+  } } } });
+  window.percyFace = function (expr, col) { face.expr = expr || 'normal'; if (col) face.col = col; };   // normal · happy · thinking · glitch · off
+  body.onBeforeRender = function () {
+    bL.rotation.z = drv[0].rotation.z + 0.5; bR.rotation.z = drv[1].rotation.z - 0.5;
+    face.update(performance.now() / 1000);
+  };
+  return true;
+}
+window.buildPercy = function (parent) {
+  _figPercyOld(parent);                                               // ตัวเดิมขึ้นก่อน (ระหว่างโหลด / ถ้าโหลดไม่ได้)
+  if (window.FIG_PERCY_OFF || !THREE.GLTFLoader) return;
+  try { if (typeof figEnsureSceneLights === 'function') figEnsureSceneLights(); } catch (e) {}
+  var me = percy, lod = figPickLod();
+  figLoadGLB(FIG_PERCY.base + FIG_PERCY.file[lod], function (g) {
+    if (!g || percy !== me || !me.object3D) return;
+    try { figPercyAttach(me.object3D, g); } catch (e) { console.warn('percy glb', e); }
+  });
+};
