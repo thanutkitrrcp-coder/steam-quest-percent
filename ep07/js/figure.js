@@ -1,0 +1,1152 @@
+/* STEAM QUEST · figure.js — ตัวละครแบบ "ฟิกเกอร์งานปั้น" v2.0 (ต้นแบบมาตรฐาน: ไลรา)
+ * โหลดต่อจาก characters.js แล้วแทนที่ buildCharacter() สำหรับตัวที่ปั้นใหม่ โดยคงสัญญาเดิมกับเกม:
+ *   buildCharacter(kind, outfit) → { root, armL, armR, foreL, foreR, legL, legR, head, lids, height, ... }
+ * โครงสร้าง:
+ *   - Skinned Mesh 1 ชิ้นต่อชุด + กระดูก 9 ท่อน (root, spine, head, armL/R, foreL/R, legL/R)
+ *     ข้อต่อไหล่ ศอก สะโพก คอ ผสมน้ำหนัก 2 กระดูก → ไม่มีรอยต่อขาด · 1 วัสดุ = 1 draw call
+ *   - วัสดุรับแสงจริง (MeshStandardMaterial) + Normal Map สร้างจากโค้ด (ไหมพรม ยีนส์ ผม หนัง ผ้าชุด)
+ *   - หน้า: ตา (โดมมี UV) + คิ้ว/ปาก แบบ Morph Target 9 สีหน้า + เปลือกตาปิดสำหรับกะพริบ
+ *   - LOD 5 ระดับ: ultra / high / medium / vr / low (เลือกตามคุณภาพกราฟิกและอุปกรณ์)
+ *   - เงาสัมผัสใต้เท้า (แผ่นเงานุ่ม 1 draw call)
+ *   - ชั้นแอนิเมชัน: หายใจ ถ่ายน้ำหนัก กะพริบตา และ 13 สถานะผ่าน rig.setState(name)
+ * พิกัด: หน้า +z · เท้าแตะพื้น y = 0 · สูง 1.32 m · หัวต่อตัวราว 1:4.4
+ * ตั้งค่าที่แก้ได้: FIG_CFG (สี) · FIG_LOD (งบเหลี่ยม) · MAT_DEF (วัสดุ) · FIG_POSES / FIG_EXPR (ท่าทาง สีหน้า)
+ */
+'use strict';
+
+var FIG_CFG = {
+  height: 1.32,
+  lyra: {
+    skin: '#F5D2BE', blush: '#F2A3A0', lip: '#C46C68', iris: '#7A4A2A', irisLight: '#B98250',
+    hair: ['#3A231B', '#4E3024', '#6A4332'], hairHi: '#8A5C44', brow: '#3A231B',
+    knit: '#D66F7C', knitDark: '#B9586A', tee: '#F7F2EE', star: '#EE7C9A',
+    denim: '#56688A', denimLight: '#7D8EAD', belt: '#6E4429', buckle: '#C9A25A', leather: '#87532F', leatherDark: '#6A3F23',
+    brass: '#B08A45', lens: '#3E3632', sock: '#F4F1EE', shoe: '#F3EEEA', shoeTrim: '#E77A97', sole: '#E7E1DC',
+    accent: '#EE6F96', accentGlow: '#FF7FB0', scrunchie: '#E07A90', mouth: '#9A4644', mouthIn: '#6E2A30'
+  },
+  kai: null,   // กำหนดด้านล่าง (สืบจากไลรา เปลี่ยนสี)
+  suit: { pearl: '#EDE6DF', pearlShade: '#DDD3CB', navy: '#2C3354', gray: '#9097A3', grayDark: '#6C7280', sole: '#3A3F55' }
+};
+
+FIG_CFG.kai = Object.assign({}, FIG_CFG.lyra, {
+  skin: '#D9A47E', blush: '#D9907C', lip: '#B5685E', hair: ['#2E1D16', '#3E281E', '#56382A'], hairHi: '#76503C', brow: '#2E1D16',
+  knit: '#5D6C8C', knitDark: '#4A5873', tee: '#F4F2EE', star: '#29B6D8', denim: '#48484D', denimLight: '#5C5C62',
+  shoe: '#2E3A5C', shoeTrim: '#2EC4E6', sole: '#E8E4DE', accent: '#2EC4E6', accentGlow: '#7FE8FF'
+});
+// งบเหลี่ยมต่อระดับ (ปรับจากผลวัดจริงในรายงาน)
+var FIG_LOD = {
+  ultra:  { det: 0.9,  head: [52, 40], hairS: 22, hairR: 9,  bangs: 13, tail: 14, back: 7, side: 2, extras: 3, maps: true,  split: true },
+  high:   { det: 0.62, head: [40, 30], hairS: 16, hairR: 7,  bangs: 11, tail: 12, back: 5, side: 2, extras: 2, maps: true,  split: true },
+  medium: { det: 0.42, head: [28, 22], hairS: 11, hairR: 6,  bangs: 9,  tail: 9,  back: 3, side: 2, extras: 1, maps: true,  split: true },
+  vr:     { det: 0.3,  head: [22, 16], hairS: 8,  hairR: 5,  bangs: 8,  tail: 7,  back: 2, side: 1, extras: 1, maps: false, split: false },
+  low:    { det: 0.16, head: [14, 10], hairS: 5,  hairR: 3,  bangs: 6,  tail: 4,  back: 0, side: 1, extras: 0, maps: false, split: false }
+};
+
+var FIG = (function () {
+  var T = THREE, V3 = T.Vector3, LOD = FIG_LOD.ultra, PI2 = Math.PI * 2;
+  function setLod(l) { LOD = l; }
+  function lod() { return LOD; }
+  var D = function (n) { return Math.max(3, Math.round(n * LOD.det)); };
+
+  // ---------- Normal Map สร้างจากโค้ด (ภาพความสูง → normal) ----------
+  var nmCache = {};
+  function hash(x, y) { var h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); }
+  function vnoise(x, y, p) {
+    var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, s = function (t) { return t * t * (3 - 2 * t); };
+    var a = hash(xi % p, yi % p), b = hash((xi + 1) % p, yi % p), c = hash(xi % p, (yi + 1) % p), d = hash((xi + 1) % p, (yi + 1) % p);
+    return a + (b - a) * s(xf) + (c - a) * s(yf) + (a - b - c + d) * s(xf) * s(yf);
+  }
+  function normalMap(key, N, hfn, strength) {
+    if (nmCache[key]) return nmCache[key];
+    var h = new Float32Array(N * N), x, y;
+    for (y = 0; y < N; y++) for (x = 0; x < N; x++) h[y * N + x] = hfn(x / N, y / N);
+    var cv = document.createElement('canvas'); cv.width = cv.height = N;
+    var c = cv.getContext('2d'), img = c.createImageData(N, N);
+    for (y = 0; y < N; y++) for (x = 0; x < N; x++) {
+      var l = h[y * N + (x + N - 1) % N], r = h[y * N + (x + 1) % N], u = h[((y + N - 1) % N) * N + x], dd = h[((y + 1) % N) * N + x];
+      var nx = (l - r) * strength, ny = (dd - u) * strength, L = Math.sqrt(nx * nx + ny * ny + 1), i = (y * N + x) * 4;
+      img.data[i] = (nx / L * 0.5 + 0.5) * 255; img.data[i + 1] = (ny / L * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / L * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+    }
+    c.putImageData(img, 0, 0);
+    var t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; if (T.NoColorSpace !== undefined) t.colorSpace = T.NoColorSpace;
+    nmCache[key] = t; return t;
+  }
+  var HF = {
+    knit: function (x, y) {
+      var cx = x * 8, col = cx - Math.floor(cx), off = Math.abs(col - 0.5) * 0.9, v = y * 10 + off; v -= Math.floor(v);
+      return Math.sin(Math.PI * Math.min(1, v * 1.25)) * (0.55 + 0.45 * Math.cos(PI2 * cx)) * 0.9 + vnoise(x * 32, y * 32, 32) * 0.1;
+    },
+    denim: function (x, y) { return 0.5 + 0.35 * Math.sin(PI2 * (x * 24 + y * 24)) + 0.15 * vnoise(x * 64, y * 16, 64); },
+    hair: function (x, y) { return 0.5 + 0.22 * Math.sin(PI2 * y * 7 + 1.3) + 0.14 * Math.sin(PI2 * y * 19) + 0.1 * vnoise(x * 4, y * 48, 48) + 0.04 * Math.sin(PI2 * x * 3); },
+    leather: function (x, y) { return vnoise(x * 24, y * 24, 24) * 0.7 + vnoise(x * 64, y * 64, 64) * 0.3; },
+    weave: function (x, y) { return 0.5 + 0.25 * Math.sin(PI2 * x * 32) * Math.sin(PI2 * y * 32) + 0.1 * vnoise(x * 32, y * 32, 32); },
+    skin: function (x, y) { return vnoise(x * 48, y * 48, 48) * 0.6 + vnoise(x * 96, y * 96, 96) * 0.4; }
+  };
+
+  // ---------- วัสดุ ----------
+  var MAT_DEF = {
+    skin:    { rough: 0.58, emissive: '#6A3426', ei: 0.42 },   // emissive อุ่น = แสงลอดผิว (กันหน้าหมองในเงา)
+    hair:    { rough: 0.42, nm: 'hair', ns: 0.9, rep: [1, 2] },
+    knit:    { rough: 0.97, nm: 'knit', ns: 1.2, rep: [14, 6] },
+    denim:   { rough: 0.88, nm: 'denim', ns: 0.7, rep: [6, 4] },
+    cloth:   { rough: 0.9, nm: 'weave', ns: 0.25, rep: [8, 8] },
+    leather: { rough: 0.5, nm: 'leather', ns: 0.6, rep: [2, 2] },
+    metal:   { rough: 0.3, metal: 0.55 },
+    suit:    { rough: 0.7, nm: 'weave', ns: 0.35, rep: [10, 10] },
+    armor:   { rough: 0.32, metal: 0.05 },
+    hard:    { rough: 0.38, metal: 0.15 }
+  };
+  var LITE = { skin: 'skin', hair: 'hair', knit: 'cloth', denim: 'cloth', cloth: 'cloth', suit: 'cloth', leather: 'hard', metal: 'hard', armor: 'hard' };
+  var matCache = {};
+  function material(key) {
+    var k = LOD.split ? key : LITE[key], ck = k + (LOD.maps ? '+' : '-');
+    if (matCache[ck]) return matCache[ck];
+    var d = MAT_DEF[k];
+    var m = new T.MeshStandardMaterial({ vertexColors: true, roughness: d.rough + (!LOD.maps && k === 'hair' ? 0.14 : 0), metalness: d.metal || 0 });   // ไม่มี normal map → ผมด้านขึ้นเล็กน้อย ไม่ให้ดูเป็นพลาสติก
+    if (d.emissive) { m.emissive = new T.Color(d.emissive); m.emissiveIntensity = d.ei; }
+    if (LOD.maps && d.nm) {
+      var nm = normalMap('fig_nm_' + d.nm, 128, HF[d.nm], d.nm === 'knit' ? 3.2 : 2.2).clone(); nm.needsUpdate = true;
+      nm.repeat.set(d.rep[0], d.rep[1]); m.normalMap = nm; m.normalScale = new T.Vector2(d.ns, d.ns);
+    }
+    m.name = 'fig_' + k + (LOD.maps ? '' : '_lite');
+    matCache[ck] = m; return m;
+  }
+
+  // ---------- ตัวช่วยเรขาคณิต ----------
+  function M(x, y, z, rx, ry, rz, sx, sy, sz) {
+    return new T.Matrix4().compose(new V3(x || 0, y || 0, z || 0),
+      new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)),
+      new V3(sx === undefined ? 1 : sx, sy === undefined ? (sx === undefined ? 1 : sx) : sy, sz === undefined ? (sx === undefined ? 1 : sx) : sz));
+  }
+  function add(L, geo, color, mat, m) { if (m) geo.applyMatrix4(m); L.push({ geo: geo, color: color, mat: mat || 'cloth' }); return geo; }
+  function lath(prof, segs, phi0, phiLen) {
+    var full = phiLen === undefined || phiLen >= PI2 - 1e-6, n = Math.max(full ? 8 : Math.max(3, Math.ceil((phiLen || 1) / PI2 * 8)), D(segs || 28));   // ทรงกลมต้องไม่ต่ำกว่า 8 เหลี่ยม (กันแขนขาเป็นสามเหลี่ยม)
+    return new T.LatheGeometry(prof.map(function (p) { return new T.Vector2(Math.max(p[0], 0.0001), p[1]); }), n, phi0 || 0, full ? PI2 : phiLen);
+  }
+  function ell(rx, ry, rz, w, h) { var g = new T.SphereGeometry(1, D(w || 20), Math.max(3, D(h || 14))); g.scale(rx, ry, rz); return g; }
+  function capsule(r, len, w) { return new T.CapsuleGeometry(r, len, Math.max(2, D(4)), D(w || 10)); }
+  function deform(g, fn) {
+    var p = g.attributes.position, v = new V3();
+    for (var i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); fn(v, i); p.setXYZ(i, v.x, v.y, v.z); }
+    p.needsUpdate = true; g.computeVertexNormals(); return g;
+  }
+  function vcolor(g, fn) {
+    var p = g.attributes.position, n = p.count, a = new Float32Array(n * 3), c = new T.Color(), v = new V3();
+    for (var i = 0; i < n; i++) { v.fromBufferAttribute(p, i); fn(v, c, i); a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new T.BufferAttribute(a, 3)); return g;
+  }
+  // กวาดหน้าตัดวงรีไปตามเส้นโค้ง · rad(t) → [กว้าง, หนา] · opt.out = ด้านหนาหันออกจากจุดนี้ · UV: u ตามยาว v รอบหน้าตัด
+  function sweep(pts, rad, opt) {
+    opt = opt || {};
+    var curve = new T.CatmullRomCurve3(pts, false, 'centripetal'), S = opt.fixed ? opt.segs : D(opt.segs || 18), R = opt.fixed ? opt.radial : Math.max(3, D(opt.radial || 8));
+    var pos = [], uv = [], idx = [], P = new V3(), Tg = new V3(), N = new V3(), B = new V3(), up = new V3(0, 1, 0), tmp = new V3(), prevN = null;
+    for (var i = 0; i <= S; i++) {
+      var t = i / S; curve.getPointAt(t, P); curve.getTangentAt(t, Tg).normalize();
+      if (opt.out) { B.copy(P).sub(opt.out); B.addScaledVector(Tg, -B.dot(Tg)); if (B.lengthSq() < 1e-8) B.set(0, 0, 1); B.normalize(); N.crossVectors(Tg, B).normalize(); }
+      else {
+        var ref = opt.up || up; if (Math.abs(Tg.dot(ref)) > 0.95) ref = new V3(1, 0, 0);
+        N.crossVectors(ref, Tg).normalize(); if (prevN && N.dot(prevN) < 0) N.negate(); prevN = N.clone(); B.crossVectors(Tg, N).normalize();
+      }
+      var rr = rad(t);
+      for (var j = 0; j <= R; j++) {
+        var a = j / R * PI2;
+        tmp.copy(P).addScaledVector(N, Math.cos(a) * rr[0]).addScaledVector(B, Math.sin(a) * rr[1]);
+        pos.push(tmp.x, tmp.y, tmp.z); uv.push(t, j / R);
+      }
+    }
+    var W = R + 1;
+    for (i = 0; i < S; i++) for (var j2 = 0; j2 < R; j2++) { var a0 = i * W + j2, a1 = a0 + 1, b0 = a0 + W, b1 = a1 + W; idx.push(a0, b0, a1, a1, b0, b1); }
+    [0, S].forEach(function (ii, k) {
+      curve.getPointAt(ii / S, P); var c = pos.length / 3; pos.push(P.x, P.y, P.z); uv.push(ii / S, 0.5);
+      for (var j = 0; j < R; j++) { var q0 = ii * W + j, q1 = q0 + 1; if (k === 0) idx.push(c, q0, q1); else idx.push(c, q1, q0); }
+    });
+    var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals(); return g;
+  }
+  function roundBox(w, h, d, r, seg) {
+    var s = Math.max(2, D(seg || 6)), g = new T.BoxGeometry(1, 1, 1, s, s, s), hw = w / 2 - r, hh = h / 2 - r, hd = d / 2 - r;
+    return deform(g, function (v) {
+      var cx = Math.max(-hw, Math.min(hw, v.x * w)), cy = Math.max(-hh, Math.min(hh, v.y * h)), cz = Math.max(-hd, Math.min(hd, v.z * d));
+      var dx = v.x * w - cx, dy = v.y * h - cy, dz = v.z * d - cz, L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+      v.set(cx + dx / L * r, cy + dy / L * r, cz + dz / L * r);
+    });
+  }
+  function star(rO, rI, depth) {
+    var s = new T.Shape();
+    for (var i = 0; i < 10; i++) { var a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? rI : rO; if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    return new T.ExtrudeGeometry(s, { depth: depth, bevelEnabled: true, bevelThickness: depth * 0.5, bevelSize: depth * 0.6, bevelSegments: 1 });
+  }
+  function ovalSlab(rx, rz, h, bevel) {
+    var s = new T.Shape(); s.absellipse(0, 0, rx, rz, 0, PI2, false, 0);
+    var g = new T.ExtrudeGeometry(s, { depth: h, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: Math.max(1, Math.round(3 * LOD.det)), curveSegments: D(24) });
+    g.rotateX(Math.PI / 2); return g;
+  }
+  function flip(g) { g.setIndex(Array.prototype.slice.call(g.index.array).reverse()); g.computeVertexNormals(); return g; }
+
+  return { M: M, add: add, lath: lath, ell: ell, capsule: capsule, deform: deform, vcolor: vcolor, sweep: sweep, PI2: PI2,
+    roundBox: roundBox, star: star, ovalSlab: ovalSlab, flip: flip, material: material, D: D, setLod: setLod, lod: lod, normalMap: normalMap, HF: HF, MAT_DEF: MAT_DEF };
+})();
+
+// =====================================================================
+//  โครงกระดูกและการรวมเป็น Skinned Mesh
+// =====================================================================
+var FIG_BONES = ['root', 'spine', 'head', 'armL', 'foreL', 'armR', 'foreR', 'legL', 'legR'];
+var FIG_BODY = { spineY: 0.60, headY: 0.985, shoulderX: 0.118, shoulderY: 0.905, elbowDY: -0.178, hipX: 0.052, hipY: 0.60 };
+function figBindOffset(part) {
+  var B = FIG_BODY;
+  switch (part) {
+    case 'head': return [0, B.headY, 0];
+    case 'armL': return [-B.shoulderX, B.shoulderY, 0];
+    case 'armR': return [B.shoulderX, B.shoulderY, 0];
+    case 'foreL': return [-B.shoulderX, B.shoulderY + B.elbowDY, 0];
+    case 'foreR': return [B.shoulderX, B.shoulderY + B.elbowDY, 0];
+    case 'legL': return [-B.hipX, B.hipY, 0];
+    case 'legR': return [B.hipX, B.hipY, 0];
+    default: return [0, 0, 0];
+  }
+}
+function figSmooth(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+// น้ำหนักกระดูกต่อจุด (พิกัดเฉพาะส่วน) → [[boneIndex, w], ...] · ข้อต่อผสม 2 กระดูกให้โค้งต่อเนื่อง
+function figWeights(part, x, y, z) {
+  var I = function (n) { return FIG_BONES.indexOf(n); };
+  if (part === 'body') {
+    if (y > 0.955) { var wh = figSmooth(0.955, 1.0, y); return [[I('head'), wh], [I('spine'), 1 - wh]]; }
+    var ws = figSmooth(0.575, 0.66, y); return [[I('spine'), ws], [I('root'), 1 - ws]];
+  }
+  if (part === 'head') return [[I('head'), 1]];
+  var side = part.slice(-1);
+  if (part.indexOf('arm') === 0) {
+    var top = 0.45 * figSmooth(-0.025, 0.03, y), low = 0.5 * figSmooth(-0.15, -0.19, y);
+    return [[I('arm' + side), 1 - top - low], [I('spine'), top], [I('fore' + side), low]];
+  }
+  if (part.indexOf('fore') === 0) { var wa = 0.5 * figSmooth(-0.02, 0.015, y); return [[I('fore' + side), 1 - wa], [I('arm' + side), wa]]; }
+  if (part.indexOf('leg') === 0) { var wr = 0.4 * figSmooth(-0.03, 0.02, y); return [[I('leg' + side), 1 - wr], [I('root'), wr]]; }
+  return [[0, 1]];
+}
+function figSkin(parts) {
+  var T = THREE, groups = {}, order = [], c = new T.Color();
+  Object.keys(parts).forEach(function (part) {
+    var off = figBindOffset(part);
+    parts[part].forEach(function (it) {
+      var g = it.geo.index ? it.geo.toNonIndexed() : it.geo;
+      var p = g.attributes.position.array, n = g.attributes.normal.array, uv = g.attributes.uv ? g.attributes.uv.array : null, vc = g.attributes.color ? g.attributes.color.array : null;
+      var mat = FIG.material(it.mat), key = mat.name;
+      if (!groups[key]) { groups[key] = { mat: mat, pos: [], nor: [], uv: [], col: [], si: [], sw: [] }; order.push(key); }
+      var G = groups[key];
+      if (!vc) c.set(it.color);
+      for (var i = 0, k = 0; i < p.length; i += 3, k += 2) {
+        G.pos.push(p[i] + off[0], p[i + 1] + off[1], p[i + 2] + off[2]); G.nor.push(n[i], n[i + 1], n[i + 2]);
+        G.uv.push(uv ? uv[k] : 0, uv ? uv[k + 1] : 0);
+        if (vc) G.col.push(vc[i], vc[i + 1], vc[i + 2]); else G.col.push(c.r, c.g, c.b);
+        var w = figWeights(part, p[i], p[i + 1], p[i + 2]).filter(function (q) { return q[1] > 0.001; });
+        for (var q = 0; q < 4; q++) { G.si.push(w[q] ? w[q][0] : 0); G.sw.push(w[q] ? w[q][1] : 0); }
+      }
+      if (g !== it.geo) g.dispose(); it.geo.dispose();
+    });
+  });
+  // รวมจุดซ้ำ (ตำแหน่ง+normal+uv+สี+น้ำหนักเท่ากัน) → เรขาคณิตแบบ index: ลดจุดราว 3 เท่า ลดหน่วยความจำและงาน vertex shader
+  var uniq = { pos: [], nor: [], uv: [], col: [], si: [], sw: [] }, index = [], geo = new T.BufferGeometry(), mats = [], start = 0;
+  var R = function (v, q) { return Math.round(v * q); };
+  order.forEach(function (k, gi) {
+    var G = groups[k], cnt = G.pos.length / 3, map = {};
+    for (var i = 0; i < cnt; i++) {
+      var key = R(G.pos[i * 3], 1e5) + ',' + R(G.pos[i * 3 + 1], 1e5) + ',' + R(G.pos[i * 3 + 2], 1e5) + '|' + R(G.nor[i * 3], 100) + ',' + R(G.nor[i * 3 + 1], 100) + ',' + R(G.nor[i * 3 + 2], 100) +
+        '|' + R(G.uv[i * 2], 1e3) + ',' + R(G.uv[i * 2 + 1], 1e3) + '|' + R(G.col[i * 3], 255) + ',' + R(G.col[i * 3 + 1], 255) + ',' + R(G.col[i * 3 + 2], 255);
+      var id = map[key];
+      if (id === undefined) {
+        id = map[key] = uniq.pos.length / 3;
+        uniq.pos.push(G.pos[i * 3], G.pos[i * 3 + 1], G.pos[i * 3 + 2]); uniq.nor.push(G.nor[i * 3], G.nor[i * 3 + 1], G.nor[i * 3 + 2]);
+        uniq.uv.push(G.uv[i * 2], G.uv[i * 2 + 1]); uniq.col.push(G.col[i * 3], G.col[i * 3 + 1], G.col[i * 3 + 2]);
+        for (var q = 0; q < 4; q++) { uniq.si.push(G.si[i * 4 + q]); uniq.sw.push(G.sw[i * 4 + q]); }
+      }
+      index.push(id);
+    }
+    geo.addGroup(start, cnt, gi); start += cnt; mats.push(G.mat);
+  });
+  var tot = uniq.pos.length / 3;
+  var pos = new Float32Array(uniq.pos), nor = new Float32Array(uniq.nor), uvs = new Float32Array(uniq.uv), col = new Float32Array(uniq.col), si = new Uint16Array(uniq.si), sw = new Float32Array(uniq.sw);
+  geo.setIndex(tot > 65535 ? new T.Uint32BufferAttribute(index, 1) : new T.Uint16BufferAttribute(index, 1));
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new T.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new T.BufferAttribute(col, 3));
+  geo.setAttribute('skinIndex', new T.BufferAttribute(si, 4));
+  geo.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
+  var B = FIG_BODY, bones = {};
+  FIG_BONES.forEach(function (n) { bones[n] = new T.Bone(); bones[n].name = 'fig_' + n; });
+  bones.spine.position.set(0, B.spineY, 0); bones.root.add(bones.spine);
+  bones.head.position.set(0, B.headY - B.spineY, 0); bones.spine.add(bones.head);
+  ['L', 'R'].forEach(function (s) {
+    var sx = s === 'L' ? -1 : 1;
+    bones['arm' + s].position.set(sx * B.shoulderX, B.shoulderY - B.spineY, 0); bones.spine.add(bones['arm' + s]);
+    bones['fore' + s].position.set(0, B.elbowDY, 0); bones['arm' + s].add(bones['fore' + s]);
+    bones['leg' + s].position.set(sx * B.hipX, B.hipY, 0); bones.root.add(bones['leg' + s]);
+  });
+  var mesh = new T.SkinnedMesh(geo, mats);
+  mesh.add(bones.root); mesh.updateMatrixWorld(true);
+  mesh.bind(new T.Skeleton(FIG_BONES.map(function (n) { return bones[n]; })));
+  mesh.frustumCulled = false; mesh.name = 'fig_body';
+  return { mesh: mesh, bones: bones, verts: tot, mats: mats.length };
+}
+
+// =====================================================================
+//  ศีรษะ (ปั้นหน้า 3 มิติ) · พิกัดเทียบจุดหมุนคอ
+// =====================================================================
+var FIG_HEAD = { cy: 0.135, rx: 0.118, ry: 0.128, rz: 0.122 };
+
+function figEyeTex(kind, P) {
+  return canvasTex('figEye2_' + kind, 128, 160, function (c) {
+    var TAU = Math.PI * 2;
+    c.clearRect(0, 0, 128, 160);
+    c.save(); c.beginPath(); c.moveTo(6, 64); c.bezierCurveTo(10, 14, 118, 10, 122, 58); c.bezierCurveTo(124, 120, 98, 152, 64, 152);
+    c.bezierCurveTo(28, 152, 4, 122, 6, 64); c.closePath(); c.clip();
+    var sc = c.createLinearGradient(0, 0, 0, 160); sc.addColorStop(0, '#DCCCCA'); sc.addColorStop(0.35, '#FFFFFF'); sc.addColorStop(1, '#F6F1F0');
+    c.fillStyle = sc; c.fillRect(0, 0, 128, 160);
+    var cx = 64, cy = 84, r = 56;
+    var ig = c.createRadialGradient(cx, cy + 16, 4, cx, cy, r);
+    ig.addColorStop(0, P.irisLight); ig.addColorStop(0.55, P.iris); ig.addColorStop(0.9, '#2A1810'); ig.addColorStop(1, '#1E120C');
+    c.fillStyle = ig; c.beginPath(); c.ellipse(cx, cy, r * 0.92, r, 0, 0, TAU); c.fill();
+    c.strokeStyle = 'rgba(255,220,170,0.18)'; c.lineWidth = 1.5;
+    for (var a = 0; a < 24; a++) { var an = a / 24 * TAU; c.beginPath(); c.moveTo(cx + Math.cos(an) * 20, cy + Math.sin(an) * 22); c.lineTo(cx + Math.cos(an) * 46, cy + Math.sin(an) * 50); c.stroke(); }
+    c.fillStyle = 'rgba(40,20,12,0.55)'; c.beginPath(); c.ellipse(cx, cy - 24, r * 0.95, 30, 0, Math.PI, 0); c.fill();
+    c.fillStyle = '#140A07'; c.beginPath(); c.ellipse(cx, cy + 2, 19, 22, 0, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.96)'; c.beginPath(); c.ellipse(cx - 18, cy - 18, 13, 15, -0.3, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.arc(cx + 20, cy + 22, 6, 0, TAU); c.fill();
+    c.restore();
+  });
+}
+// รูปทรงกะโหลก+ใบหน้า จากจุดบนทรงกลมหนึ่งหน่วย (ใช้ร่วมกันระหว่างผิวหน้าและฐานผม → ผมแนบหัวพอดี ไม่ลอย ไม่จม)
+function figSkullShape(x, y, z, girl, face) {
+  var H = FIG_HEAD, X = x * H.rx, Y = y * H.ry, Z = z * H.rz;
+  if (y < 0) { var k = -y; X *= 1 - (girl ? 0.22 : 0.2) * k * k * k; Z *= 1 - (z > 0 ? 0.05 : 0.16) * k * k; Y *= 0.9; }
+  if (face && z > 0.2) {
+    var gauss = function (dx, dy, s) { return Math.exp(-(dx * dx + dy * dy) / s); };
+    var cheek = gauss(Math.abs(x) - 0.52, y + 0.36, 0.05) * (z - 0.2);
+    X += x * 0.012 * cheek; Y += y * 0.012 * cheek; Z += 0.012 * cheek;
+    Z += 0.0035 * gauss(x * 2.4, y + 0.34, 0.003) * Math.max(0, z - 0.85) * 6;   // จมูก
+    Z -= 0.005 * gauss(Math.abs(x) - 0.36, y + 0.10, 0.02);                       // เบ้าตา
+    Z += 0.003 * gauss(Math.abs(x) - 0.33, y - 0.10, 0.03);                       // สันคิ้ว
+    Z += 0.004 * gauss(x, y + 0.80, 0.03);                                        // คาง
+  }
+  return new THREE.Vector3(X, Y + H.cy, Z);
+}
+function figSkullPt(az, pol, grow) {   // จุดเหนือผิวกะโหลก (เทียบจุดศูนย์กลางศีรษะ) · grow = ระยะยื่นออกเป็นสัดส่วน
+  var p = figSkullShape(Math.sin(az) * Math.sin(pol), Math.cos(pol), Math.cos(az) * Math.sin(pol), true, false);
+  p.y -= FIG_HEAD.cy; return p.multiplyScalar(1 + (grow || 0));
+}
+function figFaceZ(x, y) {   // ความลึกผิวหน้าโดยประมาณ (วางคิ้ว ปาก ตา ให้แนบผิว)
+  var H = FIG_HEAD, yy = (y - H.cy) / H.ry; if (yy < 0) yy /= 0.9;
+  var xx = x / H.rx; return H.rz * Math.sqrt(Math.max(0, 1 - xx * xx - yy * yy)) * (yy < 0 ? 1 - 0.05 * yy * yy : 1);
+}
+
+function figBuildHead(kind, P, L) {
+  var F = FIG, H = FIG_HEAD, lod = F.lod(), cy = H.cy, skin = new THREE.Color(P.skin), blush = new THREE.Color(P.blush), lip = new THREE.Color(P.lip);
+  var girl = kind === 'lyra';
+  var g = new THREE.SphereGeometry(1, lod.head[0], lod.head[1]);
+  F.deform(g, function (v) { v.copy(figSkullShape(v.x, v.y, v.z, girl, true)); });
+  F.vcolor(g, function (v, c) {
+    var x = v.x / H.rx, y = (v.y - cy) / H.ry, z = v.z / H.rz;
+    c.copy(skin);
+    if (z > 0.3) {
+      c.lerp(blush, 0.42 * Math.exp(-((Math.abs(x) - 0.48) * (Math.abs(x) - 0.48) + (y + 0.34) * (y + 0.34)) / 0.018));
+      c.lerp(lip, 0.18 * Math.exp(-(x * x * 3 + (y + 0.53) * (y + 0.53)) / 0.004));
+    }
+    if (z < -0.2 || y > 0.55) c.multiplyScalar(0.9);   // ใต้ผม: หรี่ลง ไม่ให้แสงลอดช่องผมเป็นจุดสว่าง
+  });
+  F.add(L, g, null, 'skin');
+  if (!girl) [-1, 1].forEach(function (s) { F.add(L, F.ell(0.013, 0.027, 0.019, 12, 10), P.skin, 'skin', F.M(s * (H.rx - 0.004), cy - 0.012, -0.006, 0, s * 0.35, 0)); });
+  if (girl) figHairLyra(L, P); else figHairKai(L, P);
+}
+
+// สีหน้า (ค่าควบคุมเรขาคณิตของคิ้ว ปาก ความเปิดของตา)
+var FIG_EXPR = {
+  neutral:    { browUp: 0, browIn: 0, browAsym: 0, smile: 1, open: 0, round: 0, mouthW: 1, mouthShift: 0, eyeOpen: 1 },
+  happy:      { browUp: 0.6, browIn: 0, browAsym: 0, smile: 2.2, open: 0.6, round: 0, mouthW: 1.35, mouthShift: 0, eyeOpen: 1 },
+  talkA:      { browUp: 0.2, browIn: 0, browAsym: 0, smile: 1, open: 0.9, round: 0, mouthW: 1.05, mouthShift: 0, eyeOpen: 1 },
+  talkO:      { browUp: 0.2, browIn: 0, browAsym: 0, smile: 0.2, open: 0.3, round: 0.7, mouthW: 0.6, mouthShift: 0, eyeOpen: 1 },
+  surprised:  { browUp: 1.7, browIn: 0, browAsym: 0, smile: 0, open: 0.4, round: 1.0, mouthW: 0.7, mouthShift: 0, eyeOpen: 1.12 },
+  concerned:  { browUp: 0.3, browIn: 1.3, browAsym: 0, smile: -0.4, open: 0, round: 0, mouthW: 0.8, mouthShift: 0, eyeOpen: 1 },
+  sad:        { browUp: 0.2, browIn: 1.9, browAsym: 0, smile: -1.5, open: 0, round: 0, mouthW: 0.85, mouthShift: 0, eyeOpen: 0.95 },
+  determined: { browUp: -0.5, browIn: -1.5, browAsym: 0, smile: 0.2, open: 0, round: 0, mouthW: 0.95, mouthShift: 0, eyeOpen: 1 },
+  thinking:   { browUp: 0.3, browIn: 0.2, browAsym: 1.0, smile: 0.1, open: 0, round: 0, mouthW: 0.8, mouthShift: 0.8, eyeOpen: 1 }
+};
+var FIG_FACE = { eyeX: 0.046, eyeYo: -0.022, ew: 0.027, eh: 0.033 };
+
+function figBuildFace(kind, P, headBone) {
+  var F = FIG, H = FIG_HEAD, cy = H.cy, Fc = FIG_FACE, girl = kind === 'lyra';
+  var EW = Fc.ew, EH = Fc.eh, eyeY = cy + Fc.eyeYo, eyeX = Fc.eyeX, out = { eyes: [] };
+  var tex = figEyeTex(kind, P);
+  var eyeMat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.4, roughness: 0.18, emissive: '#FFFFFF', emissiveMap: tex, emissiveIntensity: 0.35 });
+  var eyeGeo = new THREE.SphereGeometry(1, 20, 12, 0, F.PI2, 0, Math.PI * 0.42);   // ตาคงความละเอียดทุก LOD (ใบหน้าต้องไม่เปลี่ยน)
+  eyeGeo.rotateX(Math.PI / 2);
+  var uv = eyeGeo.attributes.uv, p = eyeGeo.attributes.position;
+  for (var i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) * 0.5 + 0.5, p.getY(i) * 0.5 + 0.5);
+  eyeGeo.scale(EW, EH, 0.0075);
+  var z0 = figFaceZ(eyeX, eyeY) - 0.0045;
+  [-1, 1].forEach(function (s) {
+    var m = new THREE.Mesh(eyeGeo, eyeMat); m.position.set(s * eyeX, eyeY, z0); m.rotation.y = s * 0.34; m.name = 'fig_eye';
+    headBone.add(m); out.eyes.push(m);
+  });
+
+  // ขนตา คิ้ว ปาก: เมชเดียว + morph target ต่อสีหน้า (โทโพโลยีเท่ากันทุกแบบ)
+  function faceGeo(ex) {
+    var L = [], k;
+    [-1, 1].forEach(function (s) {
+      var pts = [];
+      for (k = 0; k <= 8; k++) { var tt = k / 8, ang = Math.PI * 0.95 - tt * Math.PI * 0.9, lx = Math.cos(ang) * EW * 1.1, ly = Math.sin(ang) * EH * 0.56 + EH * 0.3;
+        pts.push(new THREE.Vector3(s * eyeX + lx, eyeY + ly * ex.eyeOpen, z0 + 0.0095 - Math.abs(lx) * 0.34)); }
+      var tip = pts[s > 0 ? 8 : 0].clone(); tip.x += s * 0.007; tip.y += 0.004 * ex.eyeOpen; tip.z -= 0.003; if (s > 0) pts.push(tip); else pts.unshift(tip);
+      F.add(L, F.sweep(pts, function (t) { var w = Math.sin(Math.PI * Math.min(1, t * 1.1)) * 0.0034 + 0.001; return [w, w * 0.7]; }, { segs: 16, radial: 5, fixed: true }), P.hair[0], 'hair');
+      var lid = pts.map(function (q) { return new THREE.Vector3(q.x, q.y + 0.0045, q.z - 0.0015); });
+      F.add(L, F.sweep(lid, function (t) { var w = Math.sin(Math.PI * t) * 0.0032 + 0.0006; return [w, w * 0.6]; }, { segs: 12, radial: 5, fixed: true }), P.skin, 'skin');
+      var bw = [];
+      for (k = 0; k <= 4; k++) { var u = k / 4, inner = 1 - u;
+        var y = eyeY + 0.052 + Math.sin(u * Math.PI) * 0.005 + ex.browUp * 0.008 + inner * ex.browIn * 0.006 + (s > 0 ? ex.browAsym : -ex.browAsym) * 0.005;
+        var x = s * (eyeX - 0.019 + u * 0.040); bw.push(new THREE.Vector3(x, y, figFaceZ(x, y) + 0.002)); }
+      F.add(L, F.sweep(bw, function (t) { var w = (girl ? 0.0022 : 0.0032) * (1 - t * 0.6); return [w, w * 0.5]; }, { segs: 8, radial: 5, fixed: true }), P.brow, 'hair');
+    });
+    // ปาก: แผ่นระหว่างริมบน-ริมล่าง (ปิด = เส้นยิ้ม · เปิด = เห็นด้านในสีเข้ม)
+    var MU = 12, MV = 3, mw = (girl ? 0.0145 : 0.016) * ex.mouthW, pos = [], col = [], idx = [], cIn = new THREE.Color(P.mouthIn), cLip = new THREE.Color(P.mouth);
+    for (var a = 0; a <= MU; a++) {
+      var uu = a / MU * 2 - 1, x2 = uu * mw + ex.mouthShift * 0.006, bell = 1 - uu * uu;
+      var base = cy - 0.068 + uu * uu * 0.014 * ex.smile;
+      var upper = base + bell * ex.open * 0.004 + Math.sqrt(bell) * ex.round * 0.004;
+      var lower = base - bell * ex.open * 0.012 - 0.0016 * Math.sqrt(bell) - 0.0004 - Math.sqrt(bell) * ex.round * 0.008;
+      for (var b = 0; b <= MV; b++) {
+        var y3 = upper + (lower - upper) * b / MV, z3 = figFaceZ(x2, y3) + 0.0016;
+        pos.push(x2, y3, z3); var cc = (b === 0 || b === MV) ? cLip : cIn; col.push(cc.r, cc.g, cc.b);
+      }
+    }
+    for (a = 0; a < MU; a++) for (b = 0; b < MV; b++) { var q0 = a * (MV + 1) + b, q1 = q0 + MV + 1; idx.push(q0, q0 + 1, q1, q1, q0 + 1, q1 + 1); }
+    var mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    mg.setIndex(idx); mg.computeVertexNormals(); mg = mg.toNonIndexed();
+    L.push({ geo: mg, color: null });
+    var P2 = [], N2 = [], C2 = [], c = new THREE.Color();
+    L.forEach(function (it) {
+      var gg = it.geo.index ? it.geo.toNonIndexed() : it.geo, pp = gg.attributes.position.array, nn = gg.attributes.normal.array, vc = gg.attributes.color ? gg.attributes.color.array : null;
+      if (!vc) c.set(it.color);
+      for (var i2 = 0; i2 < pp.length; i2 += 3) { P2.push(pp[i2], pp[i2 + 1], pp[i2 + 2]); N2.push(nn[i2], nn[i2 + 1], nn[i2 + 2]); if (vc) C2.push(vc[i2], vc[i2 + 1], vc[i2 + 2]); else C2.push(c.r, c.g, c.b); }
+    });
+    return { p: P2, n: N2, c: C2 };
+  }
+  var names = Object.keys(FIG_EXPR), base = faceGeo(FIG_EXPR.neutral);
+  var fg = new THREE.BufferGeometry();
+  fg.setAttribute('position', new THREE.Float32BufferAttribute(base.p, 3));
+  fg.setAttribute('normal', new THREE.Float32BufferAttribute(base.n, 3));
+  fg.setAttribute('color', new THREE.Float32BufferAttribute(base.c, 3));
+  fg.morphAttributes.position = []; fg.morphAttributes.normal = [];
+  names.forEach(function (nm) {
+    var e = faceGeo(FIG_EXPR[nm]), dp = new Float32Array(e.p.length), dn = new Float32Array(e.n.length);
+    for (var i3 = 0; i3 < e.p.length; i3++) { dp[i3] = e.p[i3] - base.p[i3]; dn[i3] = e.n[i3] - base.n[i3]; }
+    var a = new THREE.Float32BufferAttribute(dp, 3); a.name = nm; fg.morphAttributes.position.push(a);
+    fg.morphAttributes.normal.push(new THREE.Float32BufferAttribute(dn, 3));
+  });
+  fg.morphTargetsRelative = true;
+  var face = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
+  face.name = 'fig_face'; face.updateMorphTargets();
+  headBone.add(face); out.face = face;
+
+  var lids = new THREE.Group(), lidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, emissive: '#6A3426', emissiveIntensity: 0.42 });
+  out.eyes.forEach(function (e, i5) {
+    var s = i5 ? 1 : -1, cg = new THREE.SphereGeometry(1, 14, 10); cg.scale(EW * 1.12, EH * 1.05, 0.009);
+    F.vcolor(cg, function (v, c) { c.set(P.skin); });
+    var m = new THREE.Mesh(cg, lidMat); m.position.copy(e.position); m.position.z += 0.001; m.rotation.y = s * 0.34; lids.add(m);
+    var cl = [];
+    for (var j = 0; j <= 6; j++) { var a = Math.PI * (1.1 + j / 6 * 0.8); cl.push(new THREE.Vector3(Math.cos(a) * EW * 1.05, -0.004 + (Math.sin(a) + 0.8) * EH * 0.35, 0.0095 - Math.abs(Math.cos(a)) * EW * 0.3)); }
+    var lg = F.sweep(cl, function (t) { var w = Math.sin(Math.PI * t) * 0.0018 + 0.0006; return [w, w]; }, { segs: 10, radial: 4, fixed: true });
+    F.vcolor(lg, function (v, c) { c.set(P.hair[0]); });
+    var lm = new THREE.Mesh(lg, lidMat); lm.position.copy(e.position); lids.add(lm);
+  });
+  lids.visible = false; headBone.add(lids); out.lids = lids;
+  return out;
+}
+
+// ผมไลรา: ฐานผม + หน้าม้า 2 ชั้น + ปอยข้างแก้ม + ปอยหลังรวบ + ยางมัด + หางม้าฟูเป็นลอน
+// สีต่อจุดตามแนวปอย (โคนเข้ม → ไฮไลต์ช่วงบน → ปลาย) ร่วมกับ normal map เส้นผม
+function figHairLyra(L, P) {
+  var F = FIG, H = FIG_HEAD, lod = F.lod(), cy = H.cy, C = new THREE.Vector3(0, cy, 0);
+  var hc = P.hair.map(function (h) { return new THREE.Color(h); }), hi = new THREE.Color(P.hairHi);
+  var AZ = F.D(64), PO = Math.max(6, F.D(26)), pos = [], idx = [], cols = [], uvs = [];
+  for (var i = 0; i <= AZ; i++) {
+    var az = i / AZ * F.PI2 - Math.PI, fr = (1 + Math.cos(az)) / 2;
+    var vmax = 0.86 * fr + 2.5 * (1 - fr) + 0.66 * Math.pow(Math.sin(az), 2);
+    for (var j = 0; j <= PO; j++) {
+      var pol = j / PO * vmax, edge = j / PO;
+      var bump = 1 + (0.018 * Math.sin(az * 9 + pol * 1.5) * Math.sin(pol * 2.2) + 0.012 * Math.sin(az * 17 - pol * 3)) * (1 - edge * edge);
+      var grow = 0.07 + 0.025 * Math.cos(pol) * (1 - edge) - 0.035 * Math.pow(edge, 4);   // บางลงที่ขอบไรผม (ไม่เป็นขั้น)
+      var p = figSkullPt(az, pol, grow).multiplyScalar(bump);
+      pos.push(p.x, p.y + cy, p.z); uvs.push(pol / 2.5, i / AZ * 9);
+      var cc = hc[0].clone().lerp(hc[1], 0.5 + 0.5 * Math.sin(az * 9 + pol * 1.5)).lerp(hi, Math.max(0, Math.sin(pol * 2.2 - 0.3)) * 0.3);
+      cols.push(cc.r, cc.g, cc.b);
+    }
+  }
+  for (i = 0; i < AZ; i++) for (j = 0; j < PO; j++) { var a = i * (PO + 1) + j, b = a + PO + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  var cap = new THREE.BufferGeometry(); cap.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cap.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  cap.setIndex(idx); cap.computeVertexNormals(); cap.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  F.add(L, cap, null, 'hair');
+
+  function sp(az, pol, grow) { return figSkullPt(az, pol, grow).add(new THREE.Vector3(0, cy, 0)); }
+  function clump(pts, w, th, ci, opt) {
+    opt = opt || {};
+    var g = F.sweep(pts, function (t) {
+      var taper = Math.pow(1 - t, opt.pow || 0.8), bul = 0.75 + 0.5 * Math.sin(Math.PI * Math.min(1, t * 1.6 + 0.1));
+      var ww = w * taper * bul + 0.0012; return [ww, ww * th];
+    }, { segs: lod.hairS, radial: lod.hairR, out: opt.out || C, fixed: true });
+    var base = hc[ci % 3], dark = hc[0], uvA = g.attributes.uv;
+    F.vcolor(g, function (v, c, vi) {
+      var t = uvA.getX(vi), ring = uvA.getY(vi);
+      c.copy(dark).lerp(base, Math.min(1, t * 3)).lerp(hi, 0.4 * Math.exp(-Math.pow((t - (opt.hiAt || 0.3)) / 0.12, 2)) * (0.6 + 0.4 * Math.sin(ring * F.PI2)));
+    });
+    F.add(L, g, null, 'hair');
+  }
+  var n, u, az0, inner, NB = lod.bangs;
+  for (n = 0; n < NB; n++) {   // หน้าม้า
+    u = NB > 1 ? n / (NB - 1) - 0.5 : 0; az0 = u * 1.75 + 0.06 * Math.sin(n * 2.1); inner = n % 2;
+    var len = 1.24 + 0.07 * Math.cos(n * 2.3) + Math.abs(u) * 0.38 - (inner ? 0.06 : 0), side = 0.08 + u * 0.1;
+    clump([sp(az0 * 0.35, 0.18, 0.10), sp(az0 * 0.75 + side * 0.5, 0.62, 0.125 - inner * 0.01), sp(az0 + side, 0.98, 0.11 - inner * 0.01),
+      sp(az0 + side * 1.4, len - 0.08, 0.085), sp(az0 + side * 1.6, len + 0.06, 0.045)], 0.023 + 0.004 * Math.sin(n * 1.7) + (NB < 10 ? 0.005 : 0), 0.5, n * 2, { pow: 0.9, hiAt: 0.35 });
+  }
+  [-1, 1].forEach(function (s) {   // ปอยข้างแก้ม
+    for (var q = 0; q < lod.side; q++) {
+      var az = s * (1.0 + q * 0.22);
+      clump([sp(az * 0.7, 0.5, 0.10), sp(az, 1.05, 0.11), sp(az + s * 0.05, 1.55, 0.10), sp(az + s * 0.02, 1.95, 0.08 + q * 0.02), sp(az - s * 0.12, 2.25 + q * 0.05, 0.10)],
+        0.017 - q * 0.003 + (lod.side < 2 ? 0.003 : 0), 0.6, q, { hiAt: 0.25 });
+    }
+  });
+  var tieC = sp(Math.PI, 0.62, 0.11);
+  for (var b2 = 0; b2 < lod.back; b2++) {   // ปอยหลังรวบขึ้นจุดมัด
+    var az2 = Math.PI + (b2 - (lod.back - 1) / 2) * (2.2 / Math.max(1, lod.back));
+    clump([tieC.clone(), sp(Math.PI + (az2 - Math.PI) * 0.45, 1.0, 0.11), sp(az2 * 0.97 + Math.PI * 0.03, 1.5, 0.09), sp(az2, 2.05, 0.05), sp(az2, 2.3, 0.02)], 0.026, 0.4, b2, { pow: 0.6, hiAt: 0.3 });   // จากจุดมัดลงไปท้ายทอย ปลายบางแนบผิว
+  }
+  F.add(L, new THREE.TorusGeometry(0.024, 0.011, Math.max(4, F.D(10)), F.D(20)), P.scrunchie, 'cloth', F.M(tieC.x, tieC.y + 0.004, tieC.z - 0.006, -0.9, 0, 0));
+  var root = new THREE.Vector3(tieC.x, tieC.y + 0.004, tieC.z - 0.016), NT = lod.tail;
+  // แกนหางม้า: ก้อนผมหลักที่ทำให้หางม้ามีปริมาตรต่อเนื่อง (ปอยด้านล่างเป็นร่องและลอนบนผิว)
+  F.add(L, F.vcolor(F.sweep([root.clone(), new THREE.Vector3(root.x, root.y + 0.02, root.z - 0.05), new THREE.Vector3(root.x, root.y - 0.0, root.z - 0.105),
+    new THREE.Vector3(root.x, root.y - 0.09, root.z - 0.13), new THREE.Vector3(root.x, root.y - 0.18, root.z - 0.12), new THREE.Vector3(root.x, root.y - 0.25, root.z - 0.1)],
+    function (t) { var w = 0.038 * Math.pow(1 - t, 0.6) * (0.8 + 0.4 * Math.sin(Math.PI * Math.min(1, t * 2 + 0.2))) + 0.002; return [w * 1.25, w]; },
+    { segs: lod.hairS, radial: lod.hairR + 2, fixed: true, up: new THREE.Vector3(1, 0, 0) }), function (v, c) { c.copy(hc[1]); }), null, 'hair');
+  for (var t2 = 0; t2 < NT; t2++) {   // หางม้า
+    var ring = t2 / NT * F.PI2 + 0.3, rr = 0.012 + 0.016 * ((t2 * 3) % 4) / 3, ox = Math.sin(ring) * rr * 1.5, oz = Math.cos(ring) * rr;
+    var drop = 0.26 + 0.09 * ((t2 * 5) % 7) / 7, ph = t2 * 1.37, w2 = 0.009;
+    clump([root.clone(),
+      new THREE.Vector3(root.x + ox * 0.4, root.y + 0.022, root.z - 0.04 + oz * 0.2),
+      new THREE.Vector3(root.x + ox * 1.0, root.y + 0.0, root.z - 0.095 + oz * 0.6),
+      new THREE.Vector3(root.x + ox * 1.6 + w2 * Math.sin(ph), root.y - drop * 0.3, root.z - 0.13 + oz),
+      new THREE.Vector3(root.x + ox * 1.8 - w2 * Math.sin(ph), root.y - drop * 0.55, root.z - 0.13 + oz * 0.9),
+      new THREE.Vector3(root.x + ox * 1.9 + w2 * Math.sin(ph), root.y - drop * 0.8, root.z - 0.115 + oz * 0.8),
+      new THREE.Vector3(root.x + ox * 2.1 - w2 * 1.3 * Math.sin(ph) + 0.01 * Math.cos(ph), root.y - drop, root.z - 0.09 + oz * 0.6 + 0.015 * Math.sin(ph))],
+      (0.03 + 0.007 * Math.sin(t2 * 1.3)) * (NT < 10 ? 1.25 : 1), 0.82, t2, { out: new THREE.Vector3(root.x + ox, root.y - drop * 0.5, root.z - 0.08), pow: 0.7, hiAt: 0.22 });
+  }
+}
+
+// ผมไค (ตัวสำรองแบบโค้ด): ฐานผมสั้น + ปอยยุ่งชี้ขึ้นด้านบน
+function figHairKai(L, P) {
+  var F = FIG, H = FIG_HEAD, lod = F.lod(), cy = H.cy, C = new THREE.Vector3(0, cy, 0), hc = P.hair.map(function (h) { return new THREE.Color(h); });
+  var AZ = F.D(48), PO = Math.max(6, F.D(20)), pos = [], idx = [], cols = [];
+  for (var i = 0; i <= AZ; i++) {
+    var az = i / AZ * F.PI2 - Math.PI, fr = (1 + Math.cos(az)) / 2, vmax = 0.8 * fr + 2.0 * (1 - fr) + 0.3 * Math.pow(Math.sin(az), 2);
+    for (var j = 0; j <= PO; j++) {
+      var pol = j / PO * vmax, e = j / PO, p = figSkullPt(az, pol, 0.06 + 0.03 * Math.cos(pol) * (1 - e) - 0.03 * Math.pow(e, 4)).multiplyScalar(1 + 0.03 * Math.sin(az * 11 + pol * 4) * (1 - e));
+      pos.push(p.x, p.y + cy, p.z); var c = hc[0].clone().lerp(hc[1], 0.5 + 0.5 * Math.sin(az * 11 + pol * 4)); cols.push(c.r, c.g, c.b);
+    }
+  }
+  for (i = 0; i < AZ; i++) for (j = 0; j < PO; j++) { var a = i * (PO + 1) + j, b = a + PO + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  var cap = new THREE.BufferGeometry(); cap.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cap.setIndex(idx); cap.computeVertexNormals(); cap.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  F.add(L, cap, null, 'hair');
+  for (var n = 0; n < Math.max(6, lod.bangs + 4); n++) {
+    var az0 = (n / 12 - 0.5) * 3.4 + 0.2 * Math.sin(n * 3.1), pol0 = 0.35 + 0.35 * ((n * 7) % 5) / 5;
+    var r0 = figSkullPt(az0, pol0, 0.05).add(C), tip = figSkullPt(az0 + 0.25 * Math.sin(n), pol0 + 0.55, 0.16).add(C); tip.y += 0.02;
+    F.add(L, F.vcolor(F.sweep([r0, figSkullPt(az0 + 0.1, pol0 + 0.3, 0.12).add(C), tip], function (t) { var w = 0.022 * Math.pow(1 - t, 0.8) + 0.001; return [w, w * 0.6]; },
+      { segs: lod.hairS, radial: lod.hairR, out: C, fixed: true }), function (v, c) { c.copy(hc[n % 3]); }), null, 'hair');
+  }
+}
+
+// =====================================================================
+//  ลำตัว แขน ขา (แยกรายการตามส่วนของกระดูก)
+// =====================================================================
+function figHand(L, skin, s) {   // มือปั้น: ฝ่ามือนุ่ม นิ้วชิดงอเล็กน้อย นิ้วโป้งพับหน้า (ฝ่ามือหันเข้าหาขา)
+  var F = FIG, y0 = -0.2, lod = F.lod(), L0 = L.length;
+  var palm = F.ell(0.016, 0.03, 0.027, 16, 12);
+  F.deform(palm, function (v) { if (v.y < 0) { v.x -= s * 0.004 * Math.pow(-v.y / 0.03, 2); v.z *= 1 - 0.15 * (-v.y / 0.03); } });
+  F.add(L, palm, skin, 'skin', F.M(0, y0 - 0.03, 0.002));
+  if (lod.extras >= 1) {
+    for (var i = 0; i < 4; i++) { var z = 0.0135 - i * 0.009, len = [0.014, 0.017, 0.016, 0.012][i]; F.add(L, F.capsule(0.0058, len, 8), skin, 'skin', F.M(-s * 0.0035, y0 - 0.062 - len * 0.3, z, 0, 0, -s * 0.22)); }
+  } else F.add(L, F.ell(0.012, 0.016, 0.025, 10, 8), skin, 'skin', F.M(-s * 0.003, y0 - 0.064, 0.0));
+  F.add(L, F.capsule(0.0068, 0.014, 8), skin, 'skin', F.M(-s * 0.006, y0 - 0.034, 0.024, 0.35, 0, -s * 0.35));
+  var sc = new THREE.Matrix4().makeTranslation(0, y0, 0).multiply(new THREE.Matrix4().makeScale(1.15, 1.12, 1.15)).multiply(new THREE.Matrix4().makeTranslation(0, -y0, 0));
+  for (var k = L0; k < L.length; k++) L[k].geo.applyMatrix4(sc);
+}
+
+function figSneaker(L, P, s, y, boot) {
+  var F = FIG, L0 = L.length, lod = F.lod();
+  F.add(L, F.ovalSlab(0.040, 0.074, 0.012, 0.006), P.sole, 'armor', F.M(0, y + 0.018, 0.022));
+  var up = F.ell(0.039, 0.036, 0.072, 18, 12);
+  F.deform(up, function (v) { if (v.y < 0) v.y *= 0.3; if (v.z < -0.03) v.y += (-(v.z) - 0.03) * 0.5; });
+  F.add(L, up, P.shoe, 'armor', F.M(0, y + 0.032, 0.024));
+  F.add(L, F.lath([[0.034, 0.0], [0.036, 0.03], [0.033, 0.05]], 18), P.shoe, 'armor', F.M(0, y + 0.03, -0.005));
+  if (lod.extras >= 1) [-1, 1].forEach(function (k) {
+    F.add(L, F.sweep([new THREE.Vector3(k * 0.038, y + 0.034, -0.03), new THREE.Vector3(k * 0.041, y + 0.04, 0.01), new THREE.Vector3(k * 0.036, y + 0.03, 0.06)],
+      function () { return [0.006, 0.0025]; }, { segs: 10, radial: 6 }), P.shoeTrim, 'armor');
+  });
+  F.add(L, F.ovalSlab(0.0405, 0.075, 0.003, 0.002), P.shoeTrim, 'armor', F.M(0, y + 0.026, 0.022));
+  if (lod.extras >= 2 && !boot) for (var i = 0; i < 3; i++) F.add(L, F.capsule(0.0028, 0.03, 6), '#FFFFFF', 'cloth', F.M(0, y + 0.062 - i * 0.004, 0.028 + i * 0.014, 0, 0, Math.PI / 2));
+  var sc = new THREE.Matrix4().makeTranslation(0, y, 0.01).multiply(new THREE.Matrix4().makeScale(1.18, 1.15, 1.15)).multiply(new THREE.Matrix4().makeTranslation(0, -y, -0.01));
+  for (var k2 = L0; k2 < L.length; k2++) L[k2].geo.applyMatrix4(sc);
+}
+
+function figBuildBody(kind, P, outfit, parts) {
+  var F = FIG, S = FIG_CFG.suit, space = outfit === 'space', lod = F.lod(), X = lod.extras;
+  var body = parts.body, TWO = F.PI2;
+  var neck = F.lath([[0.044, 0.93], [0.041, 0.97], [0.04, 1.01]], 18), sk = new THREE.Color(P.skin), shd = new THREE.Color(P.skin).multiplyScalar(0.8);
+  F.vcolor(neck, function (v, c) { c.copy(sk).lerp(shd, figSmooth(0.95, 1.0, v.y)); });
+  F.add(body, neck, null, 'skin');
+
+  if (!space) {
+    var torso = [[0.0, 0.57], [0.088, 0.575], [0.099, 0.62], [0.094, 0.70], [0.091, 0.76], [0.098, 0.82], [0.106, 0.87], [0.104, 0.9], [0.09, 0.93], [0.06, 0.955], [0.038, 0.963], [0.0, 0.965]];
+    // เสื้อยืด: ทำเฉพาะช่วงหน้าที่มองเห็นระหว่างสาบเสื้อคลุม (ส่วนที่ถูกคลุมตัดทิ้ง)
+    F.add(body, F.lath(torso, 32, -0.75, 1.5), P.tee, 'cloth', F.M(0, 0, 0, 0, 0, 0, 1, 1, 0.74));
+    F.add(body, F.star(0.026, 0.011, 0.002), P.star, 'cloth', F.M(0, 0.80, 0.0705, -0.08));
+    var phi0 = 0.55, cardi = [[0.115, 0.545], [0.116, 0.58], [0.108, 0.66], [0.104, 0.74], [0.111, 0.82], [0.12, 0.865], [0.119, 0.895], [0.104, 0.928], [0.075, 0.955], [0.052, 0.966]];
+    var cg = F.lath(cardi, 40, phi0, TWO - phi0 * 2);
+    if (X >= 2) F.deform(cg, function (v) { if (v.y < 0.575) { var a = Math.atan2(v.x, v.z), k = 1 + 0.012 * Math.sin(a * 90); v.x *= k; v.z *= k; } });
+    F.add(body, cg, P.knit, 'knit', F.M(0, 0, 0, 0, 0, 0, 1, 1, 0.78));
+    // ด้านในเสื้อคลุม: มองเห็นเฉพาะช่วงหน้าเมื่อมองเฉียง → ทำแค่สองแผงด้านหน้า
+    var inProf = cardi.map(function (p) { return [p[0] - 0.004, p[1]]; });
+    F.add(body, F.flip(F.lath(inProf, 16, phi0, 1.0)), P.knitDark, 'knit', F.M(0, 0, 0, 0, 0, 0, 1, 1, 0.78));
+    F.add(body, F.flip(F.lath(inProf, 16, TWO - phi0 - 1.0, 1.0)), P.knitDark, 'knit', F.M(0, 0, 0, 0, 0, 0, 1, 1, 0.78));
+    var band = [];
+    cardi.forEach(function (p) { band.push(new THREE.Vector3(Math.sin(phi0) * (p[0] + 0.002), p[1], Math.cos(phi0) * (p[0] + 0.002) * 0.78)); });
+    var collar = [];
+    for (var k = 0; k <= 8; k++) { var a = phi0 + k / 8 * (TWO - phi0 * 2); collar.push(new THREE.Vector3(Math.sin(a) * 0.064, 0.962 + Math.sin(k / 8 * Math.PI) * 0.012, Math.cos(a) * 0.064 * 0.95)); }
+    var bandR = band.slice(1, band.length - 1), bandL = bandR.map(function (q) { return new THREE.Vector3(-q.x, q.y, q.z); });
+    F.add(body, F.sweep(bandR.concat(collar.slice(1, 8)).concat(bandL.reverse()), function () { return [0.009, 0.0065]; }, { segs: 70, radial: 8 }), P.knitDark, 'knit');
+    if (X >= 1) for (var bt = 0; bt < 3; bt++) F.add(body, F.ell(0.0055, 0.0055, 0.003, 10, 8), '#F1E3D6', 'armor', F.M(Math.sin(phi0) * 0.112 + 0.004, 0.86 - bt * 0.075, 0.094 - bt * 0.006));
+    [-1, 1].forEach(function (s2) {
+      F.add(body, F.roundBox(0.045, 0.05, 0.012, 0.005, 4), P.knit, 'knit', F.M(s2 * 0.072, 0.625, 0.077, -0.06, s2 * 0.55, 0));
+      F.add(body, F.roundBox(0.047, 0.011, 0.014, 0.004, 3), P.knitDark, 'knit', F.M(s2 * 0.072, 0.652, 0.078, -0.06, s2 * 0.55, 0));
+    });
+    if (X >= 3) [-0.045, 0, 0.045].forEach(function (x0) {   // ลายถักเปียด้านหลัง (ระดับต่ำกว่าใช้ normal map แทน)
+      [0, Math.PI].forEach(function (ph) {
+        var pts = []; for (var q = 0; q <= 12; q++) { var y = 0.58 + q / 12 * 0.33, x = x0 + Math.sin(q * 1.6 + ph) * 0.007; pts.push(new THREE.Vector3(x, y, -Math.sqrt(Math.max(0, 0.112 * 0.112 - x * x)) * 0.78 - 0.006)); }
+        F.add(body, F.sweep(pts, function () { return [0.0042, 0.0032]; }, { segs: 30, radial: 6 }), P.knit, 'knit');
+      });
+    });
+    F.add(body, F.lath([[0.094, 0.52], [0.100, 0.56], [0.098, 0.61], [0.094, 0.64]], 32), P.denim, 'denim', F.M(0, 0, 0, 0, 0, 0, 1, 1, 0.8));
+    F.add(body, F.lath([[0.0985, 0.612], [0.100, 0.618], [0.100, 0.636], [0.0975, 0.642]], 36), P.belt, 'leather', F.M(0, 0, 0, 0, 0, 0, 1, 1, 0.8));
+    F.add(body, F.roundBox(0.03, 0.024, 0.008, 0.003, 3), P.buckle, 'metal', F.M(0, 0.627, 0.081));
+    F.add(body, F.roundBox(0.018, 0.012, 0.004, 0.002, 2), P.belt, 'leather', F.M(0, 0.627, 0.0855));
+    F.add(body, F.roundBox(0.046, 0.054, 0.028, 0.008, 5), P.leather, 'leather', F.M(0.096, 0.585, 0.035, 0, 1.0, 0));
+    F.add(body, F.roundBox(0.048, 0.022, 0.03, 0.006, 4), P.leatherDark, 'leather', F.M(0.097, 0.606, 0.036, 0, 1.0, 0));
+    if (X >= 1) {
+      F.add(body, F.ell(0.004, 0.004, 0.003), P.buckle, 'metal', F.M(0.112, 0.597, 0.05));
+      F.add(body, F.roundBox(0.007, 0.05, 0.004, 0.002, 2), '#9EA4AE', 'metal', F.M(0.104, 0.625, 0.03, 0, 1.0, 0.12));
+      F.add(body, new THREE.TorusGeometry(0.008, 0.003, 6, 12, Math.PI * 1.5), '#9EA4AE', 'metal', F.M(0.106, 0.652, 0.03, 0, 1.0, 0.12));
+      F.add(body, F.capsule(0.0045, 0.018, 8), '#E08A3C', 'armor', F.M(0.092, 0.628, 0.046, 0, 0, -0.1));
+    }
+    F.add(body, new THREE.TorusGeometry(0.066, 0.0055, Math.max(4, F.D(8)), F.D(32)), P.belt, 'leather', F.M(0, 0.947, 0.012, Math.PI / 2 + 0.28, 0, 0, 1, 1, 0.9));
+    [-1, 1].forEach(function (s3) {
+      F.add(body, F.lath([[0.019, 0], [0.022, 0.004], [0.022, 0.012], [0.018, 0.016]], 18), P.brass, 'metal', F.M(s3 * 0.026, 0.928, 0.072, Math.PI / 2 - 0.5, 0, 0));
+      F.add(body, F.ell(0.017, 0.017, 0.005, 16, 10), P.lens, 'metal', F.M(s3 * 0.026, 0.935, 0.083, -0.5, 0, 0));
+    });
+    F.add(body, F.capsule(0.004, 0.014, 6), P.brass, 'metal', F.M(0, 0.932, 0.078, 0, 0, Math.PI / 2));
+  } else figSuitTorso(body, P, S);
+
+  [['L', -1], ['R', 1]].forEach(function (d) {
+    var A = parts['arm' + d[0]], Fo = parts['fore' + d[0]], s = d[1];
+    var cloth = space ? S.pearl : P.knit, cm = space ? 'suit' : 'knit';
+    F.add(A, F.lath([[0.0, 0.022], [0.026, 0.019], [0.043, 0.006], [0.049, -0.02], [0.048, -0.06], [0.045, -0.12], [0.042, -0.175], [0.041, -0.19]], 20), cloth, cm);
+    F.add(Fo, F.lath([[0.043, 0.01], [0.042, -0.06], [0.043, -0.11], [0.045, -0.135]], 20), cloth, cm);
+    var ph = s > 0 ? Math.PI / 2 - 0.45 : -Math.PI / 2 - 0.45;
+    if (space) {
+      F.add(A, F.lath([[0.0522, -0.02], [0.0492, -0.11], [0.0452, -0.17]], 12, ph + 0.1, 0.7), S.navy, 'suit');
+      F.add(Fo, F.lath([[0.0452, 0.0], [0.0442, -0.06], [0.0452, -0.11]], 12, ph + 0.1, 0.7), S.navy, 'suit');
+      F.add(Fo, F.lath([[0.047, -0.12], [0.048, -0.155], [0.044, -0.168]], 20), S.navy, 'suit');
+      F.add(Fo, F.lath([[0.0485, -0.128], [0.0485, -0.136]], 20), P.accent, 'armor');
+      F.add(Fo, F.lath([[0.0485, -0.141], [0.0485, -0.147]], 20), S.pearl, 'armor');
+      F.add(A, F.ell(0.046, 0.024, 0.037, 16, 10), P.accent, 'armor', F.M(s * 0.006, 0.014, 0, 0, 0, s * -0.35));
+    } else {
+      var cuff = F.lath([[0.047, -0.13], [0.048, -0.15], [0.044, -0.17]], 32);
+      if (X >= 2) F.deform(cuff, function (v) { var a = Math.atan2(v.x, v.z), k = 1 + 0.035 * Math.sin(a * 22); v.x *= k; v.z *= k; });
+      F.add(Fo, cuff, P.knitDark, 'knit');
+    }
+    F.add(Fo, F.lath([[0.027, -0.16], [0.026, -0.185], [0.024, -0.2]], 14), P.skin, 'skin');
+    figHand(Fo, P.skin, s);
+  });
+
+  [['L', -1], ['R', 1]].forEach(function (d) {
+    var Lg = parts['leg' + d[0]], s = d[1], ph = s > 0 ? Math.PI / 2 - 0.42 : -Math.PI / 2 - 0.42;
+    if (space) {
+      var pant = [[0.066, 0.02], [0.068, -0.08], [0.063, -0.2], [0.057, -0.28], [0.06, -0.35], [0.055, -0.42], [0.052, -0.47]];
+      F.add(Lg, F.lath(pant, 24), S.pearl, 'suit');
+      var panel = pant.slice(1, 6).map(function (q) { return [q[0] + 0.0022, q[1]]; });   // แผงข้างลอยเหนือผ้า 2 มม. (กัน z-fighting)
+      F.add(Lg, F.lath(panel, 12, ph + 0.1, 0.64), S.navy, 'suit');
+      if (X >= 2) F.add(Lg, F.lath(panel.map(function (q) { return [q[0] + 0.0012, q[1]]; }), 4, ph + 0.06, 0.05), P.accent, 'armor');
+      F.add(Lg, F.ell(0.04, 0.042, 0.02, 18, 12), P.accent, 'armor', F.M(0, -0.30, 0.052, -0.12));
+      F.add(Lg, F.lath([[0.057, -0.44], [0.059, -0.48], [0.057, -0.55], [0.053, -0.585]], 22), S.pearl, 'armor');
+      F.add(Lg, F.lath([[0.0595, -0.445], [0.0605, -0.47]], 22), S.navy, 'armor');
+      F.add(Lg, F.lath([[0.0605, -0.473], [0.0605, -0.48]], 22), P.accent, 'armor');
+      F.add(Lg, F.lath([[0.058, -0.5], [0.056, -0.56]], 10, s > 0 ? Math.PI / 2 - 0.5 : -Math.PI / 2 - 0.5, 1.0), S.navy, 'armor');
+      figSneaker(Lg, { shoe: S.pearl, sole: S.sole, shoeTrim: P.accent }, s, -0.6, true);
+    } else {
+      F.add(Lg, F.lath([[0.064, 0.02], [0.067, -0.06], [0.066, -0.14], [0.064, -0.155]], 24), P.denim, 'denim');
+      var roll = new THREE.TorusGeometry(0.064, 0.012, Math.max(4, F.D(10)), F.D(28)); roll.rotateX(Math.PI / 2);
+      F.add(Lg, roll, P.denimLight, 'denim', F.M(0, -0.162, 0));
+      F.add(Lg, F.lath([[0.06, -0.14], [0.057, -0.2], [0.05, -0.26], [0.045, -0.29], [0.047, -0.315], [0.053, -0.36], [0.05, -0.41], [0.041, -0.47], [0.034, -0.52], [0.034, -0.56]], 22), P.skin, 'skin');
+      F.add(Lg, F.lath([[0.037, -0.515], [0.039, -0.545], [0.038, -0.57]], 18), P.sock, 'cloth');
+      figSneaker(Lg, P, s, -0.6);
+    }
+  });
+}
+
+function figSuitTorso(body, P, S) {
+  var F = FIG, X = F.lod().extras;
+  var torso = [[0.0, 0.53], [0.096, 0.535], [0.104, 0.58], [0.1, 0.66], [0.096, 0.74], [0.103, 0.81], [0.112, 0.865], [0.11, 0.895], [0.096, 0.928], [0.062, 0.955], [0.0, 0.96]];
+  F.add(body, F.lath(torso, 36), S.pearl, 'suit', F.M(0, 0, 0, 0, 0, 0, 1, 1, 0.76));
+  [-1, 1].forEach(function (s) {
+    var c = s > 0 ? Math.PI / 2 : -Math.PI / 2;
+    F.add(body, F.lath(torso.slice(1, 9).map(function (p) { return [p[0] + 0.0018, p[1]]; }), 8, c - 0.36, 0.72), S.navy, 'suit', F.M(0, 0, 0, 0, 0, 0, 1, 1, 0.76));
+    if (X >= 1) [c - 0.39, c + 0.36].forEach(function (a0) {
+      F.add(body, F.lath(torso.slice(1, 9).map(function (p) { return [p[0] + 0.0025, p[1]]; }), 3, a0, 0.03), P.accent, 'armor', F.M(0, 0, 0, 0, 0, 0, 1, 1, 0.76));
+    });
+  });
+  F.add(body, F.roundBox(0.006, 0.26, 0.004, 0.002, 2), S.gray, 'metal', F.M(0, 0.79, 0.0765));
+  F.add(body, F.lath([[0.05, 0.935], [0.052, 0.97], [0.049, 0.99]], 28), S.pearl, 'suit');
+  F.add(body, F.lath([[0.0525, 0.982], [0.0505, 0.992]], 28), P.accent, 'armor');
+  F.add(body, F.lath([[0.1015, 0.6], [0.1025, 0.606], [0.1025, 0.628], [0.1005, 0.634]], 36), S.gray, 'armor', F.M(0, 0, 0, 0, 0, 0, 1, 1, 0.8));
+  F.add(body, F.roundBox(0.034, 0.026, 0.01, 0.004, 3), S.grayDark, 'metal', F.M(0, 0.617, 0.083));
+  [-1, 1].forEach(function (s) {
+    var pts = [new THREE.Vector3(s * 0.062, 0.79, 0.086), new THREE.Vector3(s * 0.064, 0.86, 0.083), new THREE.Vector3(s * 0.066, 0.92, 0.06),
+      new THREE.Vector3(s * 0.068, 0.955, 0.0), new THREE.Vector3(s * 0.064, 0.93, -0.06), new THREE.Vector3(s * 0.06, 0.86, -0.088)];
+    F.add(body, F.sweep(pts, function () { return [0.011, 0.0035]; }, { segs: 30, radial: 8, up: new THREE.Vector3(0, 0, 1) }), S.gray, 'armor');
+    F.add(body, F.roundBox(0.02, 0.014, 0.006, 0.002, 2), S.grayDark, 'metal', F.M(s * 0.062, 0.79, 0.088));
+  });
+  F.add(body, F.roundBox(0.15, 0.15, 0.065, 0.026, 6), S.pearl, 'armor', F.M(0, 0.80, -0.118));
+  F.add(body, F.roundBox(0.12, 0.12, 0.02, 0.014, 4), S.pearlShade, 'armor', F.M(0, 0.80, -0.152));
+  [-1, 1].forEach(function (s) { F.add(body, F.roundBox(0.022, 0.05, 0.03, 0.006, 3), P.accent, 'armor', F.M(s * 0.082, 0.82, -0.118)); });
+  F.add(body, F.lath([[0.016, -0.05], [0.0185, -0.045], [0.0185, 0.045], [0.016, 0.05]], 18), S.gray, 'metal', F.M(0, 0.80, -0.17));
+}
+
+function figGlowTex(P) {
+  return canvasTex('figPct_' + P.accent, 128, 128, function (c) {
+    c.clearRect(0, 0, 128, 128);
+    var g = c.createRadialGradient(64, 64, 6, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.4, P.accentGlow); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.globalAlpha = 0.5; c.fillRect(0, 0, 128, 128); c.globalAlpha = 1;
+    c.font = 'bold 74px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.shadowColor = P.accentGlow; c.shadowBlur = 12; c.fillStyle = '#FFFFFF'; c.fillText('%', 64, 68);
+    c.shadowBlur = 0; c.fillStyle = P.accent; c.globalAlpha = 0.85; c.fillText('%', 64, 68);
+  });
+}
+function figAddGlow(spine, P) {   // ตรา % + หลอดพลังงานเรืองแสง แนบกระดูกลำตัว
+  var B = FIG_BODY, m = new THREE.MeshBasicMaterial({ map: figGlowTex(P), transparent: true, depthWrite: false });
+  var badge = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.085), m); badge.position.set(0, 0.84 - B.spineY, 0.093); badge.rotation.x = -0.12; badge.name = 'fig_badge'; spine.add(badge);
+  var tube = new THREE.Mesh(new THREE.CylinderGeometry(0.0145, 0.0145, 0.085, 12), new THREE.MeshBasicMaterial({ color: P.accentGlow }));
+  tube.position.set(0, 0.80 - B.spineY, -0.17); tube.name = 'fig_tube'; spine.add(tube);
+}
+function figContactShadow() {   // เงาสัมผัสใต้เท้า: แผ่นไล่ความเข้มนุ่ม 1 แผ่น
+  var tex = canvasTex('figShadow', 128, 128, function (c) {
+    var g = c.createRadialGradient(64, 64, 4, 64, 64, 64);
+    g.addColorStop(0, 'rgba(20,10,25,0.55)'); g.addColorStop(0.45, 'rgba(20,10,25,0.32)'); g.addColorStop(1, 'rgba(20,10,25,0)');
+    c.clearRect(0, 0, 128, 128); c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  });
+  var m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.34), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(0, 0.003, 0.01); m.renderOrder = -1; m.name = 'fig_shadow';
+  return m;
+}
+
+// ชุดไฟ: ไฟหลักอุ่นบนซ้ายหน้า · ไฟเติมท้องฟ้า/พื้น · ไฟขอบเย็นด้านหลัง (A-Frame ปิดไฟอัตโนมัติของตัวเองเมื่อมีไฟเหล่านี้)
+var FIG_LIGHTS = { hemi: ['#FFF2E6', '#A8909C', 1.35], key: ['#FFF0E0', 1.9, [-1.3, 2.0, 3.0]], rim: ['#C8DCFF', 0.9, [1.6, 1.8, -2.2]] };
+function figLights(target) {
+  var L = FIG_LIGHTS, hemi = new THREE.HemisphereLight(L.hemi[0], L.hemi[1], L.hemi[2]);
+  var key = new THREE.DirectionalLight(L.key[0], L.key[1]); key.position.fromArray(L.key[2]);
+  var rim = new THREE.DirectionalLight(L.rim[0], L.rim[1]); rim.position.fromArray(L.rim[2]);
+  [hemi, key, rim].forEach(function (l) { l.name = 'fig_light'; target.add(l); });
+}
+var _figLightsOn = false;
+function figEnsureSceneLights() {
+  if (_figLightsOn) return; var sc = document.querySelector('a-scene'); if (!sc) return;
+  _figLightsOn = true;
+  var L = FIG_LIGHTS, add = function () {
+    var e1 = document.createElement('a-entity'); e1.setAttribute('light', 'type: hemisphere; color: ' + L.hemi[0] + '; groundColor: ' + L.hemi[1] + '; intensity: ' + L.hemi[2]);
+    var e2 = document.createElement('a-entity'); e2.setAttribute('light', 'type: directional; color: ' + L.key[0] + '; intensity: ' + L.key[1]); e2.setAttribute('position', L.key[2].join(' '));
+    var e3 = document.createElement('a-entity'); e3.setAttribute('light', 'type: directional; color: ' + L.rim[0] + '; intensity: ' + L.rim[1]); e3.setAttribute('position', L.rim[2].join(' '));
+    [e1, e2, e3].forEach(function (e) { e.classList.add('fig-light'); sc.appendChild(e); });
+  };
+  if (sc.hasLoaded) add(); else sc.addEventListener('loaded', add);
+}
+
+// =====================================================================
+//  ท่าทาง 11 ท่า + ชั้นอัตโนมัติ 2 ชั้น (หายใจ / กะพริบตา) = 13 สถานะ
+//  ค่า [x, y, z] เรเดียน · arm x ลบ = ยกแขนไปหน้า · armL z ลบ / armR z บวก = กางออก
+// =====================================================================
+var FIG_POSES = {
+  idle:       { expr: 'neutral',    spine: [0, 0, 0],        head: [0, 0, 0],          armL: [0.05, 0, -0.10], armR: [0.05, 0, 0.10], foreL: [-0.12, 0, 0], foreR: [-0.12, 0, 0] },
+  listening:  { expr: 'neutral',    spine: [0.03, 0, 0],     head: [0.06, 0.1, 0.12],  armL: [0.12, 0, -0.08], armR: [0.12, 0, 0.08], foreL: [-0.35, 0, 0], foreR: [-0.35, 0, 0] },
+  speaking:   { expr: 'neutral',    spine: [0.02, 0, 0],     head: [-0.03, 0, 0],      armL: [-0.1, 0, -0.14], armR: [-0.55, 0.1, 0.22], foreL: [-0.2, 0, 0], foreR: [-0.9, 0, 0], talk: true },
+  thinking:   { expr: 'thinking',   spine: [0.04, 0, 0.03],  head: [0.08, 0.18, 0.12], armL: [-0.3, 0, 0.36],  armR: [-1.15, 0, -0.32], foreL: [-1.45, 0, 0], foreR: [-2.05, 0, 0] },
+  pointing:   { expr: 'happy',      spine: [0, -0.18, 0],    head: [0, -0.35, 0],      armL: [0.05, 0, -0.12], armR: [-0.75, 0, 1.15], foreL: [-0.15, 0, 0], foreR: [-0.15, 0, 0] },
+  explaining: { expr: 'neutral',    spine: [0.02, 0, 0],     head: [0, 0, 0],          armL: [-0.7, 0, -0.35], armR: [-0.7, 0, 0.35], foreL: [-0.85, 0, 0], foreR: [-0.85, 0, 0], talk: true, gesture: true },
+  happy:      { expr: 'happy',      spine: [-0.06, 0, 0],    head: [-0.12, 0, 0.06],   armL: [-0.5, 0, -0.75], armR: [-0.5, 0, 0.75], foreL: [-1.5, 0, 0], foreR: [-1.5, 0, 0], bounce: true },
+  surprised:  { expr: 'surprised',  spine: [-0.08, 0, 0],    head: [-0.1, 0, 0],       armL: [-0.45, 0, -0.35], armR: [-0.45, 0, 0.35], foreL: [-1.6, 0, 0], foreR: [-1.6, 0, 0] },
+  concerned:  { expr: 'concerned',  spine: [0.05, 0, 0],     head: [0.1, 0.08, -0.06], armL: [-0.55, 0, 0.12], armR: [-0.55, 0, -0.12], foreL: [-1.5, 0, 0], foreR: [-1.5, 0, 0] },
+  sad:        { expr: 'sad',        spine: [0.12, 0, 0],     head: [0.32, 0, 0],       armL: [0.1, 0, -0.04],  armR: [0.1, 0, 0.04], foreL: [-0.05, 0, 0], foreR: [-0.05, 0, 0], slow: true },
+  determined: { expr: 'determined', spine: [-0.04, 0, 0],    head: [-0.04, 0, 0],      armL: [-0.4, 0, -0.18], armR: [-0.4, 0, 0.18], foreL: [-1.75, 0, 0], foreR: [-1.75, 0, 0] }
+};
+
+// ท่าเฉพาะโมเดล GLB (หัวใหญ่ แขนสั้นกว่า · ยกแขนไม่สูงเกิน เพื่อลดการยืดของแขนเสื้อที่ติดลำตัว)
+var FIG_POSES_GLB = {
+  pointing:   { armR: [-0.85, 0, 0.75], foreR: [-0.35, 0, 0] },
+  thinking:   { armL: [-0.35, 0, 0.18], foreL: [-1.4, 0, 0], armR: [-0.95, 0, 0.12], foreR: [-2.0, 0, 0], head: [0.1, 0.15, 0.14] },
+  happy:      { armL: [-0.55, 0, -0.45], armR: [-0.55, 0, 0.45], foreL: [-1.7, 0, 0], foreR: [-1.7, 0, 0] },
+  explaining: { armL: [-0.65, 0, -0.2], armR: [-0.65, 0, 0.2], foreL: [-0.9, 0, 0], foreR: [-0.9, 0, 0] },
+  surprised:  { armL: [-0.5, 0, -0.25], armR: [-0.5, 0, 0.25], foreL: [-1.9, 0, 0], foreR: [-1.9, 0, 0] },
+  concerned:  { armL: [-0.6, 0, 0.18], armR: [-0.6, 0, -0.18], foreL: [-1.6, 0, 0], foreR: [-1.6, 0, 0] },
+  determined: { armL: [-0.45, 0, -0.1], armR: [-0.45, 0, 0.1], foreL: [-1.9, 0, 0], foreR: [-1.9, 0, 0] }
+};
+function figApplyPose(rig, t, dt) {
+  var P = FIG_POSES[rig.state] || FIG_POSES.idle;
+  if (rig.glb && FIG_POSES_GLB[rig.state]) P = Object.assign({}, P, FIG_POSES_GLB[rig.state]);
+  var k = Math.min(1, dt * (P.slow ? 2.5 : 5)), B = rig.bones;
+  var cur = rig._pose = rig._pose || {};
+  function lerpRot(name, target, extra) {
+    var c = cur[name] = cur[name] || [B[name].rotation.x, B[name].rotation.y, B[name].rotation.z];
+    for (var i = 0; i < 3; i++) c[i] += (target[i] + extra[i] - c[i]) * k;
+    B[name].rotation.set(c[0], c[1], c[2]);
+  }
+  var br = Math.sin(t * 1.6), sway = Math.sin(t * 0.55 + rig.phase), gest = P.gesture ? Math.sin(t * 2.4) : 0, talk = P.talk ? Math.sin(t * 3.1) : 0;
+  var bounce = P.bounce ? Math.abs(Math.sin(t * 4.2)) : 0;
+  lerpRot('spine', P.spine, [br * 0.012 - bounce * 0.03, sway * 0.03, sway * 0.018]);   // หายใจ + ถ่ายน้ำหนัก (เฉพาะลำตัว → เท้าไม่ไถล)
+  lerpRot('head', P.head, [-br * 0.008 + talk * 0.025, -sway * 0.04 + Math.sin(t * 0.37) * 0.05, -sway * 0.012]);
+  lerpRot('armL', P.armL, [gest * 0.12 + br * 0.01, 0, -br * 0.008]);
+  lerpRot('armR', P.armR, [-gest * 0.12 + br * 0.01 + talk * 0.06, 0, br * 0.008]);
+  lerpRot('foreL', P.foreL, [gest * 0.15, 0, 0]);
+  lerpRot('foreR', P.foreR, [-gest * 0.15 + talk * 0.08, 0, 0]);
+  B.spine.scale.set(1 + br * 0.006, 1 + br * 0.004, 1 + br * 0.01);
+  var want = {}; want[P.expr] = 1;
+  if (P.talk) { var m = (Math.sin(t * 13) * 0.5 + 0.5) * (Math.sin(t * 5.3) * 0.3 + 0.7); want.talkA = m * 0.9; want.talkO = (1 - m) * 0.25; }
+  figFaceBlend(rig, want, dt);
+  var es = P.expr === 'surprised' ? 1.1 : P.expr === 'happy' ? 0.9 : 1;
+  rig.eyes.forEach(function (e) { e.scale.y += (es - e.scale.y) * k; });
+}
+function figFaceBlend(rig, want, dt) {
+  var f = rig.face; if (!f) return;
+  var inf = f.morphTargetInfluences, d = f.morphTargetDictionary;
+  Object.keys(d).forEach(function (nm) { if (nm === 'neutral') return; var i = d[nm]; inf[i] += ((want[nm] || 0) - inf[i]) * Math.min(1, dt * 10); });
+}
+function figUpdate(rig, t, dt) {
+  if (!rig.gameBlink) {   // กะพริบตาอัตโนมัติ (ช่วงสุ่ม 2.5–5 วินาที) · ในเกม game.js คุม lids เอง
+    if (t > rig.nextBlink) { rig.blinkT = t; rig.nextBlink = t + 2.5 + Math.random() * 2.5; }
+    rig.lids.visible = t - rig.blinkT < 0.12;
+  }
+  if (rig.posing) return figApplyPose(rig, t, dt);
+  // โหมดในเกม: เกมคุมแขน ขา ศีรษะ · ชั้นนี้เพิ่มลมหายใจ ถ่ายน้ำหนัก ปากขยับตอนพูด และยิ้มตอนเชียร์
+  var br = Math.sin(t * 1.6), sway = Math.sin(t * 0.55 + rig.phase);
+  rig.bones.spine.rotation.set(br * 0.012, sway * 0.03, sway * 0.018); rig.bones.spine.scale.set(1 + br * 0.006, 1 + br * 0.004, 1 + br * 0.01);
+  var c = window.Cast && Cast[rig.kind], speaking = !!(c && c.speaking), cheer = !!(c && c.msg && performance.now() < c.msgUntil);
+  var m = speaking ? (Math.sin(t * 13) * 0.5 + 0.5) * (Math.sin(t * 5.3) * 0.3 + 0.7) : 0;
+  figFaceBlend(rig, { talkA: m * 0.85, talkO: speaking ? (1 - m) * 0.2 : 0, happy: cheer ? 1 : 0 }, dt);
+}
+
+// =====================================================================
+//  ตัวสร้างหลัก
+// =====================================================================
+function figPickLod() {
+  if (window.FIG_FORCE_LOD) return window.FIG_FORCE_LOD;
+  var q = window.SQ && SQ.quality;
+  if (/OculusBrowser|Quest|Pico/i.test(navigator.userAgent)) return 'vr';
+  return q === 'LOW' ? 'low' : q === 'MEDIUM' ? 'medium' : q === 'ULTRA' ? 'ultra' : 'high';
+}
+function figBuild(kind, outfit, lodName) {
+  lodName = lodName || figPickLod();
+  FIG.setLod(FIG_LOD[lodName] || FIG_LOD.high);
+  var P = FIG_CFG[kind], parts = { body: [], head: [], armL: [], foreL: [], armR: [], foreR: [], legL: [], legR: [] };
+  figBuildBody(kind, P, outfit, parts);
+  figBuildHead(kind, P, parts.head);
+  var sk = figSkin(parts), b = sk.bones;
+  var root = new THREE.Group(); root.name = 'fig_' + kind + '_' + outfit; root.add(sk.mesh);
+  var face = figBuildFace(kind, P, b.head);
+  if (outfit === 'space') figAddGlow(b.spine, P);
+  var shadow = figContactShadow(); root.add(shadow);
+  var rig = {
+    root: root, mesh: sk.mesh, bones: b, spine: b.spine, head: b.head, armL: b.armL, armR: b.armR, foreL: b.foreL, foreR: b.foreR, legL: b.legL, legR: b.legR,
+    lids: face.lids, face: face.face, eyes: face.eyes, shadow: shadow, height: FIG_CFG.height, kind: kind, outfit: outfit, lod: lodName,
+    state: 'idle', posing: false, gameBlink: true, phase: kind === 'lyra' ? 0 : 1.7, nextBlink: 2, blinkT: -9,
+    stats: { verts: sk.verts, materials: sk.mats },
+    setState: function (s) { this.state = FIG_POSES[s] ? s : 'idle'; this.posing = true; this.gameBlink = false; }
+  };
+  rig.armL.rotation.z = -0.10; rig.armR.rotation.z = 0.10;
+  var last = -1;   // ชั้นแอนิเมชันทำงานก่อนวาดทุกเฟรม (ไม่ต้องแก้ game.js)
+  sk.mesh.onBeforeRender = function () {
+    var t = (rig.clock ? rig.clock() : performance.now() / 1000); if (t === last) return;
+    var dt = last < 0 ? 0.016 : Math.max(0, Math.min(0.1, t - last)); last = t; figUpdate(rig, t, dt);
+  };
+  return rig;
+}
+
+var _figOldBuild = typeof window.buildCharacter === 'function' ? window.buildCharacter : null;   // ของเดิม (ตัวที่ยังไม่ปั้นใหม่)
+window.FIG_READY = { lyra: true, kai: true };
+window.buildCharacter = function (kind, outfit) {
+  outfit = outfit === 'space' ? 'space' : 'casual';
+  if (!FIG_READY[kind] && _figOldBuild) return _figOldBuild(kind, outfit);
+  figEnsureSceneLights();
+  return figBuild(kind, outfit);
+};
+
+// =====================================================================
+//  โมเดล GLB (ปั้นจริง) + โครงกระดูกอัตโนมัติ
+//  - สร้างตัวโค้ดก่อนทันที (เกมเริ่มได้เลย) แล้วสลับเป็น GLB เมื่อโหลดเสร็จ · โหลดไม่ได้ = ใช้ตัวโค้ดต่อ
+//  - น้ำหนักกระดูกคำนวณตอนโหลดจากตำแหน่งข้อต่อใน FIG_GLB (ข้อต่อวัดจากการตัดภาคตัดของโมเดล)
+//  - ใช้กระดูกชุดเดียวกับตัวโค้ด → เกม ท่าทาง สถานะ ใช้ได้เหมือนเดิม
+// =====================================================================
+var FIG_GLB = {
+  base: '../hub/char/',
+  lyra: {
+    casual: {
+      // ไฟล์ท่า A-pose (แขนกางราว 31°) → แยกแขนจากลำตัวได้สะอาด
+      file: { ultra: 'lyra_home_hi.glb', high: 'lyra_home_hi.glb', medium: 'lyra_home_md.glb', vr: 'lyra_home_vr.glb', low: 'lyra_home_low.glb' },
+      height: 1.32, lift: 0.2,
+      // พิกัดตัวละคร (เมตร) หลังปรับสูง 1.32 · หน้า +z · วัดจากการตัดภาคตัดของโมเดล (ด้านขวา +x · ซ้ายสะท้อน)
+      // วางเทียบบนภาพโมเดลจริง (หมุดตรวจสอบ): ไหล่ = รอยต่อแขนเสื้อ · ศอก = กลางแขนเสื้อที่ย่น · ข้อมือ = รอยต่อมือ
+      joints: { spine: [0, 0.50, 0.02], head: [0, 0.925, -0.03], shoulder: [0.098, 0.877, 0.013], elbow: [0.186, 0.756, 0.02], wrist: [0.274, 0.624, 0.029], tip: [0.351, 0.525, 0.03], hip: [0.065, 0.45, 0.027] },
+      arm: { mode: 'axis', r0: 0.066, r1: 0.096, torsoW: [[0.60, 0.150], [0.70, 0.150], [0.76, 0.116], [0.86, 0.10]] },   // ความกว้างครึ่งลำตัวตามความสูง (ห้ามดึงตัวเสื้อไปกับแขน)
+      leg: { top: 0.445, blend: 0.04 }
+    },
+    space: {
+      // ชุดผู้พิทักษ์ (แขนกางราว 20°) · ตรา % ในไฟล์ AI เพี้ยน → วางตราเรืองแสงทับที่หน้าอก
+      file: { ultra: 'lyra_guardian_hi.glb', high: 'lyra_guardian_hi.glb', medium: 'lyra_guardian_md.glb', vr: 'lyra_guardian_vr.glb', low: 'lyra_guardian_low.glb' },
+      height: 1.32, lift: 0.2,
+      joints: { spine: [0, 0.52, 0.035], head: [0, 0.925, -0.03], shoulder: [0.122, 0.872, 0.047], elbow: [0.163, 0.74, 0.05], wrist: [0.20, 0.60, 0.05], tip: [0.236, 0.488, 0.05], hip: [0.065, 0.45, 0.054] },
+      arm: { mode: 'axis', r0: 0.045, r1: 0.066, soft: [0.003, 0.004], useNormal: true, torsoW: [[0.55, 0.15], [0.60, 0.138], [0.66, 0.131], [0.72, 0.132], [0.78, 0.125], [0.87, 0.10]] },   // แขนชิดตัว: เส้นแบ่งคม
+      leg: { top: 0.445, blend: 0.04 },
+      badge: { y: 0.847, z: 0.163, size: 0.088, tilt: -0.12 }
+    }
+  },
+  kai: {
+    casual: {
+      // ไคชุดอยู่บ้าน (A-pose แขนสั้น) · ข้อต่อวางเทียบหมุดบนโมเดลจริง
+      file: { ultra: 'kai_home_hi.glb', high: 'kai_home_hi.glb', medium: 'kai_home_md.glb', vr: 'kai_home_vr.glb', low: 'kai_home_low.glb' },
+      height: 1.32, lift: 0.18,
+      joints: { spine: [0, 0.50, -0.01], head: [0, 0.93, -0.02], shoulder: [0.131, 0.90, -0.02], elbow: [0.183, 0.762, 0.0], wrist: [0.256, 0.658, 0.02], tip: [0.357, 0.553, 0.02], hip: [0.065, 0.45, -0.01] },
+      arm: { mode: 'axis', r0: 0.05, r1: 0.072, useNormal: true, torsoW: [[0.55, 0.152], [0.72, 0.15], [0.76, 0.142], [0.82, 0.128], [0.90, 0.11]] }, palmTwist: 1.3,
+      leg: { top: 0.445, blend: 0.04 }
+    },
+    space: {
+      // ไคชุดผู้พิทักษ์ (A-pose แขนพอง ชิดตัว ~2 ซม.) · ตราในไฟล์ไม่ใช่ % → วางตราเรืองแสงทับ
+      file: { ultra: 'kai_guardian_hi.glb', high: 'kai_guardian_hi.glb', medium: 'kai_guardian_md.glb', vr: 'kai_guardian_vr.glb', low: 'kai_guardian_low.glb' },
+      height: 1.32, lift: 0.18,
+      joints: { spine: [0, 0.50, -0.02], head: [0, 0.925, -0.04], shoulder: [0.125, 0.885, -0.006], elbow: [0.185, 0.752, 0.005], wrist: [0.24, 0.648, 0.023], tip: [0.292, 0.531, 0.025], hip: [0.065, 0.45, 0.0] },
+      arm: { mode: 'axis', r0: 0.055, r1: 0.08, soft: [0.003, 0.004], useNormal: true, torsoW: [[0.55, 0.15], [0.60, 0.148], [0.66, 0.138], [0.70, 0.134], [0.73, 0.134], [0.75, 0.122], [0.78, 0.106], [0.81, 0.098], [0.87, 0.10]] },
+      leg: { top: 0.445, blend: 0.04 },
+      badge: { y: 0.887, z: 0.092, size: 0.072, tilt: -0.1 }
+    }
+  }
+};
+function figSegDist(px, py, ax, ay, bx, by) {   // ระยะจากจุดถึงส่วนของเส้น + ตำแหน่งตามเส้น (0..1)
+  var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, t = L2 ? ((px - ax) * dx + (py - ay) * dy) / L2 : 0, tc = Math.max(0, Math.min(1, t));
+  var qx = ax + dx * tc - px, qy = ay + dy * tc - py; return [Math.sqrt(qx * qx + qy * qy), t];
+}
+function figGlbWeights(cfg, x, y, z, nx) {
+  var I = function (n) { return FIG_BONES.indexOf(n); }, J = cfg.joints, A = cfg.arm, ax = Math.abs(x), side = x < 0 ? 'L' : 'R';
+  var W = {};
+  var add = function (n, w) { if (w > 0) W[n] = (W[n] || 0) + w; };
+  var head = figSmooth(J.head[1] - 0.02, J.head[1] + 0.03, y);
+  var rest = 1 - head; add('head', head);
+  if (A.mode === 'axis') {   // ท่า A-pose: แขนคือจุดที่อยู่ใกล้แกนแขน (ไหล่→ศอก→ข้อมือ→ปลายนิ้ว)
+    var S = J.shoulder, E = J.elbow, Wr = J.wrist, Tp = J.tip;
+    var up = figSegDist(ax, y, S[0], S[1], E[0], E[1]), lo1 = figSegDist(ax, y, E[0], E[1], Wr[0], Wr[1]), lo2 = figSegDist(ax, y, Wr[0], Wr[1], Tp[0], Tp[1]);
+    var dLo = Math.min(lo1[0], lo2[0]), d = Math.min(up[0], dLo);
+    var tw = A.torsoW, tx = tw[0][1];
+    for (var ti = 0; ti < tw.length - 1; ti++) if (y >= tw[ti][0] && y <= tw[ti + 1][0]) tx = tw[ti][1] + (tw[ti + 1][1] - tw[ti][1]) * (y - tw[ti][0]) / (tw[ti + 1][0] - tw[ti][0]);
+    if (y > tw[tw.length - 1][0]) tx = tw[tw.length - 1][1];
+    // ทิศผิวช่วยแยกช่วงที่แขนชิดลำตัว: ผิวหันเข้าหาลำตัว = ด้านในแขน · ผิวหันออก = ข้างลำตัว
+    var nxs = (nx || 0) * (x < 0 ? -1 : 1);
+    if (A.useNormal) tx += nxs > 0.25 ? 0.012 : nxs < -0.25 ? -0.022 : 0;
+    var sf = A.soft || [0.006, 0.01], armA = (1 - figSmooth(A.r0, A.r1, d)) * figSmooth(tx - sf[0], tx + sf[1], ax) * rest;
+    if (ax > S[0] + 0.12 && y < S[1]) armA = rest;   // ไกลจากลำตัวมาก = แขนแน่นอน
+    if (armA > 0) {
+      // ขอบแขนเสื้อที่พับไว้ตรงศอกให้ติดต้นแขนทั้งวง (ไม่ฉีกตอนงอ) · ผิวปลายแขนใต้ขอบเสื้อตามปลายแขน
+      var fore = figSmooth(0.88, 1.1, up[1]);                                   // ผ้าแขนเสื้อรอบศอกโค้งตามการงอ (ผสม 2 กระดูก)
+      if (dLo < up[0]) fore = Math.max(fore, figSmooth(-0.06, 0.1, lo1[1]));    // ปลายแขน มือ นิ้ว = กระดูกปลายแขนทั้งหมด
+      var sh = 0.5 * (1 - figSmooth(0.02, 0.3, up[1]));          // โคนไหล่ผสมลำตัว
+      add('fore' + side, armA * fore); add('arm' + side, armA * (1 - fore) * (1 - sh)); add('spine', armA * (1 - fore) * sh);
+    }
+    var bodyA = rest - armA;
+    if (bodyA > 0) {
+      var legA = 1 - figSmooth(cfg.leg.top - cfg.leg.blend, cfg.leg.top + 0.02, y);
+      if (legA > 0) { var cA = figSmooth(0.0, 0.02, ax); add('legL', bodyA * legA * (x < 0 ? 0.5 + 0.5 * cA : 0.5 - 0.5 * cA)); add('legR', bodyA * legA * (x < 0 ? 0.5 - 0.5 * cA : 0.5 + 0.5 * cA)); }
+      var torA = bodyA * (1 - legA), spA = figSmooth(J.spine[1] - 0.02, J.spine[1] + 0.08, y);
+      add('spine', torA * spA); add('root', torA * (1 - spA));
+    }
+    var oA = Object.keys(W).map(function (n) { return [I(n), W[n]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 4), sA = 0;
+    oA.forEach(function (q) { sA += q[1]; }); oA.forEach(function (q) { q[1] /= sA || 1; });
+    return oA;
+  }
+  // แขน: อยู่นอกแนวลำตัว และต่ำกว่าไหล่ · มือห้อยต่ำกว่าเอว
+  // เกณฑ์แยกแขนจากลำตัวตามความสูง: ชายเสื้อคลุมบานถึง ±0.146 ช่วงสะโพก · ช่วงแขนเสื้อติดลำตัวใช้ช่วงผสมกว้าง · ไหล่แคบลง
+  var arm = 0, inner, outer;
+  if (y > cfg.leg.top - 0.03 && y < A.top) {
+    if (y < 0.655) { inner = 0.150; outer = 0.163; }
+    else if (y < 0.80) { var k = figSmooth(0.655, 0.80, y); inner = 0.150 - 0.012 * k; outer = inner + (cfg.armHard ? 0.004 : 0.013 + 0.0 * k); }
+    else { var k2 = figSmooth(0.80, A.top, y); inner = 0.138 - 0.02 * k2; outer = 0.155 - 0.01 * k2; }
+    arm = figSmooth(inner, outer, ax) * (1 - figSmooth(A.top - 0.04, A.top, y));
+  }
+  arm *= rest;
+  if (arm > 0) {
+    var fore = 1 - figSmooth(A.elbowY - 0.025, A.elbowY + 0.02, y);
+    var shoulderBlend = 0.45 * figSmooth(J.shoulder[1] - 0.03, J.shoulder[1] + 0.03, y);
+    add('fore' + side, arm * fore); add('arm' + side, arm * (1 - fore) * (1 - shoulderBlend)); add('spine', arm * (1 - fore) * shoulderBlend);
+  }
+  var body = rest - arm;
+  if (body > 0) {
+    var leg = 1 - figSmooth(cfg.leg.top - cfg.leg.blend, cfg.leg.top + 0.02, y);
+    if (leg > 0) {
+      var c = figSmooth(0.0, 0.02, ax);   // กลางเป้า: แบ่งครึ่งซ้ายขวา
+      add('legL', body * leg * (x < 0 ? 0.5 + 0.5 * c : 0.5 - 0.5 * c)); add('legR', body * leg * (x < 0 ? 0.5 - 0.5 * c : 0.5 + 0.5 * c));
+    }
+    var torso = body * (1 - leg), sp = figSmooth(J.spine[1] - 0.02, J.spine[1] + 0.08, y);
+    add('spine', torso * sp); add('root', torso * (1 - sp));
+  }
+  var out = Object.keys(W).map(function (n) { return [I(n), W[n]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 4);
+  var s = 0; out.forEach(function (q) { s += q[1]; }); out.forEach(function (q) { q[1] /= s || 1; });
+  return out;
+}
+// มุมแขนในไฟล์ (จากแนวดิ่ง) → ใช้ bind กระดูกในท่าเดียวกับไฟล์ แล้วเกมหมุนจาก "แขนห้อยตรง" ตามปกติ
+function figArmAngles(cfg) {
+  var J = cfg.joints, S = J.shoulder, E = J.elbow, Wr = J.wrist || J.elbow;
+  var aUp = Math.atan2(E[0] - S[0], S[1] - E[1]), aLo = Math.atan2(Wr[0] - E[0], E[1] - Wr[1]) - aUp;
+  return { up: aUp, lo: J.wrist ? aLo : 0, lenUp: Math.hypot(E[0] - S[0], E[1] - S[1]) };
+}
+function figPlaceBonesGLB(b, cfg) {
+  var J = cfg.joints;
+  if (cfg.arm && cfg.arm.mode === 'axis') {
+    var ang = figArmAngles(cfg);
+    b.spine.position.set(J.spine[0], J.spine[1], J.spine[2]);
+    b.head.position.set(J.head[0] - J.spine[0], J.head[1] - J.spine[1], J.head[2] - J.spine[2]);
+    [['L', -1], ['R', 1]].forEach(function (d) {
+      var s = d[1];
+      b['arm' + d[0]].position.set(s * J.shoulder[0] - J.spine[0], J.shoulder[1] - J.spine[1], J.shoulder[2] - J.spine[2]);
+      b['fore' + d[0]].position.set(0, -ang.lenUp, J.elbow[2] - J.shoulder[2]);
+      b['arm' + d[0]].rotation.set(0, 0, s * ang.up); b['fore' + d[0]].rotation.set(0, -s * (cfg.palmTwist || 0), s * ang.lo);   // ท่า bind = ท่าในไฟล์ (palmTwist: ไฟล์หงายฝ่ามือ → บิดกลับให้ฝ่ามือหันเข้าหาขา)
+      b['leg' + d[0]].position.set(s * J.hip[0], J.hip[1], J.hip[2]);
+    });
+    return;
+  }
+  b.spine.position.set(J.spine[0], J.spine[1], J.spine[2]);
+  b.head.position.set(J.head[0] - J.spine[0], J.head[1] - J.spine[1], J.head[2] - J.spine[2]);
+  [['L', -1], ['R', 1]].forEach(function (d) {
+    var s = d[1];
+    b['arm' + d[0]].position.set(s * J.shoulder[0] - J.spine[0], J.shoulder[1] - J.spine[1], J.shoulder[2] - J.spine[2]);
+    b['fore' + d[0]].position.set(s * (J.elbow[0] - J.shoulder[0]), J.elbow[1] - J.shoulder[1], J.elbow[2] - J.shoulder[2]);
+    b['leg' + d[0]].position.set(s * J.hip[0], J.hip[1], J.hip[2]);
+  });
+}
+var _figGlbCache = {};
+function figLoadGLB(url, cb) {
+  if (!THREE.GLTFLoader) return cb(null);
+  var c = _figGlbCache[url];
+  if (c && c.data) return cb(c.data);
+  if (c) return c.wait.push(cb);
+  c = _figGlbCache[url] = { wait: [cb] };
+  new THREE.GLTFLoader().load(url, function (g) { c.data = g; c.wait.forEach(function (f) { f(g); }); c.wait = []; },
+    undefined, function () { c.wait.forEach(function (f) { f(null); }); delete _figGlbCache[url]; });
+}
+// สลับเรขาคณิตของ rig เป็น GLB (กระดูกเดิม · เกมไม่ต้องรู้)
+function figAttachGLB(rig, cfg, gltf) {
+  var src = null; gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse(function (o) { if (o.isMesh && !src) src = o; });
+  if (!src) return false;
+  var geo = src.geometry.clone(); geo.applyMatrix4(src.matrixWorld);
+  geo.computeBoundingBox(); var bb = geo.boundingBox, s = cfg.height / (bb.max.y - bb.min.y);
+  geo.translate(-(bb.max.x + bb.min.x) / 2, -bb.min.y, -(bb.max.z + bb.min.z) / 2 * 0); geo.scale(s, s, s);
+  var p = geo.attributes.position, n = p.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), NB = FIG_BONES.length;
+  // 1) น้ำหนักตั้งต้นต่อจุด (หนาแน่น: ทุกกระดูก)
+  var Wd = new Float32Array(n * NB), nor = geo.attributes.normal;
+  for (var i = 0; i < n; i++) {
+    var w = figGlbWeights(cfg, p.getX(i), p.getY(i), p.getZ(i), nor ? nor.getX(i) : 0);
+    for (var q = 0; q < w.length; q++) Wd[i * NB + w[q][0]] = w[q][1];
+  }
+  // 2) เกลี่ยน้ำหนักกับจุดเพื่อนบ้านบนผิว (เชื่อมจุดตำแหน่งเดียวกันข้ามตะเข็บ UV) → ขอบไม่หยัก ไม่ฉีกตรงตะเข็บ
+  var iters = cfg.smooth === undefined ? 4 : cfg.smooth;
+  if (iters > 0 && geo.index) {
+    var key = {}, canon = new Int32Array(n), cn = 0;
+    for (i = 0; i < n; i++) { var k = Math.round(p.getX(i) * 2e4) + ',' + Math.round(p.getY(i) * 2e4) + ',' + Math.round(p.getZ(i) * 2e4); canon[i] = key[k] === undefined ? (key[k] = cn++) : key[k]; }
+    var adj = []; for (i = 0; i < cn; i++) adj.push([]);
+    var ix = geo.index.array;
+    for (i = 0; i < ix.length; i += 3) {
+      var a0 = canon[ix[i]], a1 = canon[ix[i + 1]], a2 = canon[ix[i + 2]];
+      adj[a0].push(a1, a2); adj[a1].push(a0, a2); adj[a2].push(a0, a1);
+    }
+    var C = new Float32Array(cn * NB), cnt = new Float32Array(cn);
+    for (i = 0; i < n; i++) { cnt[canon[i]]++; for (q = 0; q < NB; q++) C[canon[i] * NB + q] += Wd[i * NB + q]; }
+    for (i = 0; i < cn; i++) for (q = 0; q < NB; q++) C[i * NB + q] /= cnt[i];
+    for (var it = 0; it < iters; it++) {
+      var Nw = new Float32Array(cn * NB);
+      for (i = 0; i < cn; i++) {
+        var nb = adj[i], m = nb.length;
+        for (q = 0; q < NB; q++) { var acc = C[i * NB + q] * 2; for (var e = 0; e < m; e++) acc += C[nb[e] * NB + q]; Nw[i * NB + q] = acc / (m + 2); }
+      }
+      C = Nw;
+    }
+    for (i = 0; i < n; i++) for (q = 0; q < NB; q++) Wd[i * NB + q] = C[canon[i] * NB + q];
+  }
+  // 3) เลือก 4 กระดูกที่มีน้ำหนักมากสุด แล้วปรับรวมเป็น 1
+  for (i = 0; i < n; i++) {
+    var top = [];
+    for (q = 0; q < NB; q++) { var v = Wd[i * NB + q]; if (v > 0.002) top.push([q, v]); }
+    top.sort(function (a, b) { return b[1] - a[1]; }); top = top.slice(0, 4);
+    var sum = 0; top.forEach(function (t) { sum += t[1]; });
+    for (q = 0; q < 4; q++) { si[i * 4 + q] = top[q] ? top[q][0] : 0; sw[i * 4 + q] = top[q] ? top[q][1] / (sum || 1) : (q === 0 && !top.length ? 1 : 0); }
+  }
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  var mat = src.material.clone();
+  mat.metalness = 0; mat.roughness = Math.max(0.45, mat.roughness); if ('specularIntensity' in mat) mat.specularIntensity = 0.45;
+  mat.side = THREE.DoubleSide;
+  // ภาพสีของโมเดล AI มักอบเงาไว้ในตัว → ยกความสว่างเล็กน้อยด้วยแสงในตัวจากภาพสีเดียวกัน (ไม่ให้ดูหมองในฉาก)
+  if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = cfg.lift || 0.22; }
+  // ท่าตั้งต้น: คืนกระดูกเป็นศูนย์ชั่วคราว → bind → คืนค่ามุม
+  var b = rig.bones, saved = {};
+  FIG_BONES.forEach(function (k) { saved[k] = [b[k].rotation.clone(), b[k].scale.clone()]; b[k].rotation.set(0, 0, 0); b[k].scale.set(1, 1, 1); });
+  figPlaceBonesGLB(b, cfg);
+  var old = rig.mesh, mesh = new THREE.SkinnedMesh(geo, mat); mesh.name = 'fig_glb'; mesh.frustumCulled = false;
+  mesh.add(b.root); rig.root.add(mesh);
+  var rootPos = rig.root.position.clone(), rootRot = rig.root.rotation.clone(), rootScale = rig.root.scale.clone();
+  var parent = rig.root.parent; if (parent) parent.remove(rig.root);
+  rig.root.position.set(0, 0, 0); rig.root.rotation.set(0, 0, 0); rig.root.scale.set(1, 1, 1); rig.root.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(FIG_BONES.map(function (k) { return b[k]; })));
+  rig.root.position.copy(rootPos); rig.root.rotation.copy(rootRot); rig.root.scale.copy(rootScale); if (parent) parent.add(rig.root);
+  FIG_BONES.forEach(function (k) { b[k].rotation.copy(saved[k][0]); b[k].scale.copy(saved[k][1]); });
+  // เอาเรขาคณิตโค้ดเดิมออก (ตา คิ้ว ปาก ที่ติดกระดูกหัวด้วย)
+  mesh.onBeforeRender = old.onBeforeRender;
+  rig.root.remove(old); old.geometry.dispose();
+  [].concat(rig.eyes, [rig.face]).forEach(function (m) { if (m && m.parent) m.parent.remove(m); });
+  b.spine.children.slice().forEach(function (c) { if (c.name === 'fig_badge' || c.name === 'fig_tube') b.spine.remove(c); });
+  rig.lids.children.slice().forEach(function (c) { rig.lids.remove(c); });   // ยังไม่มีเปลือกตาสำหรับ GLB
+  rig.face = null; rig.eyes = []; rig.mesh = mesh; rig.glb = true;
+  if (cfg.badge) {   // ตรา % เรืองแสงที่ถูกต้อง แนบกระดูกลำตัว (ตามการหายใจ/เอนตัว)
+    var P = FIG_CFG[rig.kind], S = FIG_CFG.suit;
+    var back = canvasTex('figBadgeBack_' + P.accent, 128, 128, function (c) {   // แผ่นผ้าสีชุดขอบนุ่ม ปิดตราเดิมที่เพี้ยน
+      c.clearRect(0, 0, 128, 128); var g = c.createRadialGradient(64, 64, 30, 64, 64, 62); g.addColorStop(0, S.pearl); g.addColorStop(0.8, S.pearl); g.addColorStop(1, 'rgba(237,230,223,0)');
+      c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+    });
+    var bk = new THREE.Mesh(new THREE.PlaneGeometry(cfg.badge.size * 1.05, cfg.badge.size * 1.05), new THREE.MeshStandardMaterial({ map: back, transparent: true, depthWrite: false, roughness: 0.75 }));
+    bk.position.set(0, cfg.badge.y - cfg.joints.spine[1], cfg.badge.z - cfg.joints.spine[2] + 0.002); bk.rotation.x = cfg.badge.tilt || 0; bk.renderOrder = 1; b.spine.add(bk);
+    var bd = new THREE.Mesh(new THREE.PlaneGeometry(cfg.badge.size, cfg.badge.size), new THREE.MeshBasicMaterial({ map: figGlowTex(P), transparent: true, depthWrite: false }));
+    bd.position.set(0, cfg.badge.y - cfg.joints.spine[1], cfg.badge.z - cfg.joints.spine[2] + 0.003); bd.rotation.x = cfg.badge.tilt || 0; bd.name = 'fig_badge'; bd.renderOrder = 2; b.spine.add(bd);
+  }
+  return true;
+}
+(function () {
+  var procBuild = figBuild;
+  figBuild = function (kind, outfit, lodName) {
+    var rig = procBuild(kind, outfit, lodName), cfg = FIG_GLB[kind] && FIG_GLB[kind][outfit];
+    if (!cfg || window.FIG_NO_GLB) return rig;
+    var file = cfg.file[rig.lod] || cfg.file.high;
+    rig.glbPending = true;
+    figLoadGLB((window.FIG_GLB_BASE || FIG_GLB.base) + file, function (g) {
+      rig.glbPending = false;
+      if (g) { try { figAttachGLB(rig, cfg, g); } catch (e) { console.warn('[figure] GLB attach failed', e); } }
+      if (rig.onGlb) rig.onGlb(!!g);
+    });
+    return rig;
+  };
+})();

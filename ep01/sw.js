@@ -1,9 +1,9 @@
 // Service worker: เก็บไฟล์ไว้ในแว่น เปิดครั้งต่อไปเร็วและเล่นได้แม้เน็ตสะดุด
 // เปลี่ยนเลข VERSION ทุกครั้งที่อัปไฟล์ใหม่ (ลบเฉพาะแคชของตอนนี้ ไม่ยุ่งแคชตอนอื่นบนเว็บเดียวกัน)
-const VERSION = 'ep01-v2.8.2';
+const VERSION = 'ep01-v2.8.3';
 const PRECACHE = [
   './', 'index.html', 'manifest.webmanifest',
-  'js/epoch.js', 'js/config.js', 'js/core.js', 'js/ui-style.js', 'js/scene-common.js', 'js/scene-room.js', 'js/scene-planet.js', 'js/characters.js', 'js/scene-cinematic.js', 'js/cutscene.js', 'js/audio.js', 'js/assess.js', 'js/logger.js', 'js/game.js', 'js/unlock.js', 'js/calc.js', 'js/flat.js', 'js/assess-typed.js', 'js/picker.js', 'js/visit.js', 'js/survey.js', 'js/activity.js', 'js/resume.js', 'js/help.js', 'js/challenge.js',
+  'js/epoch.js', 'js/config.js', 'js/core.js', 'js/ui-style.js', 'js/scene-common.js', 'js/scene-room.js', 'js/scene-planet.js', 'js/characters.js', 'js/figure.js', 'js/scene-cinematic.js', 'js/cutscene.js', 'js/audio.js', 'js/assess.js', 'js/logger.js', 'js/game.js', 'js/unlock.js', 'js/calc.js', 'js/flat.js', 'js/assess-typed.js', 'js/picker.js', 'js/visit.js', 'js/survey.js', 'js/activity.js', 'js/resume.js', 'js/help.js', 'js/challenge.js',
   'js/vendor/aframe-v1.7.1.min.js',
   'assets/voice/cs01_01.mp3', 'assets/voice/cs01_02.mp3', 'assets/voice/cs01_03.mp3', 'assets/voice/cs01_04.mp3',
   'assets/voice/cs01_05.mp3', 'assets/voice/cs01_06.mp3', 'assets/voice/cs01_07.mp3', 'assets/voice/cs01_08.mp3',
@@ -44,7 +44,7 @@ self.addEventListener('fetch', (e) => {
 
   const sameOrigin = url.origin === self.location.origin;
   if (sameOrigin && url.pathname.includes('/assets/music/')) return;   // เพลงสตรีมเป็นช่วง (Range) ให้เบราว์เซอร์จัดการเอง
-  const immutable = sameOrigin && (url.pathname.includes('/js/vendor/') || url.pathname.includes('/icons/') || (url.pathname.includes('/assets/') && !url.pathname.includes('/assets/voice/')));
+  const immutable = sameOrigin && (url.pathname.includes('/js/vendor/') || url.pathname.includes('/icons/') || (url.pathname.includes('/assets/') && !url.pathname.includes('/assets/voice/')) || url.pathname.includes('/hub/char/'));   // โมเดลตัวละคร GLB: โหลดครั้งเดียวแล้วเก็บไว้
   const thirdPartyStatic = /fonts\.(googleapis|gstatic)\.com$|cdn\.aframe\.io$/.test(url.hostname);
 
   if (immutable || thirdPartyStatic) { e.respondWith(cacheFirst(req)); return; }
