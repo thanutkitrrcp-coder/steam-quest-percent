@@ -1,9 +1,9 @@
 // Service worker: เก็บไฟล์ไว้ในแว่น เปิดครั้งต่อไปเร็วและเล่นได้แม้เน็ตสะดุด
 // เปลี่ยนเลข VERSION ทุกครั้งที่อัปไฟล์ใหม่ (ลบเฉพาะแคชของตอนนี้ ไม่ยุ่งแคชตอนอื่นบนเว็บเดียวกัน)
-const VERSION = 'ep07-v1.2.10';
+const VERSION = 'ep07-v1.2.14';
 // เฉพาะไฟล์ที่มีแน่นอน (addAll ล้มทั้งชุดถ้าขาดไฟล์เดียว) · เสียงพากย์และเพลงเก็บลงแคชเมื่อเล่นครั้งแรก
 const PRECACHE = [
-  './', 'index.html', 'manifest.webmanifest', 'js/config.js', 'js/core.js', 'js/ui-style.js', 'js/scene-common.js', 'js/characters.js', 'js/scene-vault.js', 'js/cutscene.js', 'js/audio.js', 'js/assess.js', 'js/logger.js', 'js/game.js', 'js/unlock.js', 'js/calc.js', 'js/flat.js', 'js/assess-typed.js', 'js/picker.js', 'js/visit.js', 'js/survey.js', 'js/activity.js', 'js/resume.js', 'js/vendor/aframe-v1.7.1.min.js', 'assets/char/m5_max.png', 'assets/cine/c7_vault.jpg', 'assets/cine/c7_lock.jpg', 'assets/cine/c7_core.jpg', 'assets/lab/t7_wall.jpg', 'assets/lab/t7_lockdoor.jpg', 'assets/lab/t7_ledger.jpg', 'assets/lab/t7_console.jpg', 'assets/lab/t7_floor.jpg', 'assets/lab/t7_ceiling.jpg', 'icons/icon-192.png', 'icons/icon-512.png'
+  './', 'index.html', 'manifest.webmanifest', 'js/epoch.js', 'js/config.js', 'js/core.js', 'js/ui-style.js', 'js/scene-common.js', 'js/characters.js', 'js/scene-vault.js', 'js/cutscene.js', 'js/audio.js', 'js/assess.js', 'js/logger.js', 'js/game.js', 'js/unlock.js', 'js/calc.js', 'js/flat.js', 'js/assess-typed.js', 'js/picker.js', 'js/visit.js', 'js/survey.js', 'js/activity.js', 'js/resume.js', 'js/help.js', 'js/challenge.js', 'js/vendor/aframe-v1.7.1.min.js', 'assets/char/m5_max.png', 'assets/cine/c7_vault.jpg', 'assets/cine/c7_lock.jpg', 'assets/cine/c7_core.jpg', 'assets/lab/t7_wall.jpg', 'assets/lab/t7_lockdoor.jpg', 'assets/lab/t7_ledger.jpg', 'assets/lab/t7_console.jpg', 'assets/lab/t7_floor.jpg', 'assets/lab/t7_ceiling.jpg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 
 self.addEventListener('install', (e) => {

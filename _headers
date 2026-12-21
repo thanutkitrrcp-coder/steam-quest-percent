@@ -87,6 +87,15 @@
 /hub/visit.js
   Cache-Control: no-cache
 
+/hub/help.js
+  Cache-Control: no-cache
+
+/hub/epoch.js
+  Cache-Control: no-cache
+
+/:ep/js/epoch.js
+  Cache-Control: no-cache
+
 /:ep/js/visit.js
   Cache-Control: no-cache
 
@@ -97,6 +106,12 @@
   Cache-Control: no-cache
 
 /:ep/js/resume.js
+  Cache-Control: no-cache
+
+/:ep/js/help.js
+  Cache-Control: no-cache
+
+/:ep/js/challenge.js
   Cache-Control: no-cache
 
 /hub/unlock.js
@@ -126,4 +141,7 @@
 
 /:ep/manifest.webmanifest
   Content-Type: application/manifest+json
+  Cache-Control: no-cache
+
+/rules/*
   Cache-Control: no-cache

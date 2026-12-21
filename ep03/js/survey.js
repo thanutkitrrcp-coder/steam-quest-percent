@@ -148,7 +148,7 @@ var SQSurvey = (function () {
   function ask(next) {
     var w = who();
     if (!w || isDone(w) || $('sqSurvey')) return next();
-    var go = function () { render(w, function () { next(); if (wasVR && window.toast) toast('กดปุ่ม 🥽 เข้าสู่ VR ด้านบน เพื่อกลับเข้าห้อง'); }); };
+    var go = function () { render(w, function () { next(); if (wasVR && window.toast) toast('กดไอคอนแว่น 🥽 (ข้างปุ่มซูม) เพื่อกลับเข้าห้อง'); }); };
     var wasVR = !!(window.SQ && SQ.inXR);
     if (wasVR) {
       // แบบประเมินเป็นหน้าเว็บ: ออกจากโหมด VR ชั่วคราว (แว่นจะแสดงหน้าเว็บให้กดตอบด้วยจอย)

@@ -535,11 +535,12 @@ function finishTouch() {
 
 // ---------- ด่าน ----------
 var LEVELS = [
-  { type: 'read', diff: 'ง่าย', gen: function () { var k = randInt(1, 5); return { N: k * 10 }; } },
-  { type: 'light', diff: 'ง่าย', gen: function () { return { N: 35 }; } },   // รหัสหลักของประตู (การ์ดเบาะแส 1)
-  { type: 'read', diff: 'กลาง', gen: function () { var n; do { n = randInt(11, 99); } while (n % 10 === 0); return { N: n }; } },
-  { type: 'complement', diff: 'กลาง', gen: function () { return { N: randInt(51, 95) }; } },
-  { type: 'two', diff: 'ยาก', gen: function () { var a, b; do { a = randInt(10, 40); b = randInt(10, 50); } while (a + b > 90); return { a: a, b: b }; } },
+  // ชุดใหม่ (ธ.ค. 2569): ช่วงตัวเลขใหม่ และด่าน 2 สุ่มทุกครั้ง (เดิมเป็น 35 คงที่) · รหัสหลัก 35% ยังเป็นเนื้อเรื่องตอนจบเหมือนเดิม
+  { type: 'read', diff: 'ง่าย', gen: function () { var k = randInt(6, 9); return { N: k * 10 }; } },
+  { type: 'light', diff: 'ง่าย', gen: function () { var n; do { n = randInt(21, 89); } while (n % 10 === 0 || n === 35 || Math.floor(n / 10) === n % 10); return { N: n }; } },
+  { type: 'read', diff: 'กลาง', gen: function () { var n; do { n = randInt(12, 98); } while (n % 10 === 0 || n === 35 || Math.floor(n / 10) === n % 10); return { N: n }; } },
+  { type: 'complement', diff: 'กลาง', gen: function () { var n; do { n = randInt(13, 88); } while (n % 10 === 0 || n === 50); return { N: n }; } },
+  { type: 'two', diff: 'ยาก', gen: function () { var a, b; do { a = randInt(11, 45); b = randInt(12, 48); } while (a + b > 92 || a + b < 40 || a === b || a % 10 === 0 || b % 10 === 0); return { a: a, b: b }; } },
   { type: 'boss', diff: 'ยาก', gen: function () { return { hole: randInt(0, 99) }; } }
 ];
 
@@ -572,7 +573,7 @@ function answerOf(q, type) {
 }
 function promptOf(type, q) {
   if (type === 'read') return 'ประตูมี 100 ช่อง\nช่องที่ติดไฟคิดเป็นร้อยละเท่าไร?';
-  if (type === 'light') return 'รหัสหลักของประตูคือ ร้อยละ ' + q.N + '\nจุดไฟให้ได้ ' + q.N + '% แล้วกด "ตกลง" (แตะ "แถว" เปิดทั้งแถวได้)';
+  if (type === 'light') return 'ชาร์จพลังประตู: จุดไฟให้ได้ ร้อยละ ' + q.N + '\nแล้วกด "ตกลง" (แตะ "แถว" เปิดทั้งแถวได้)';
   if (type === 'complement') return 'ช่องที่ "ไม่ติดไฟ" คิดเป็นร้อยละเท่าไร?';
   if (type === 'two') return COLOR1 + ' ' + q.a + ' ช่อง  ' + COLOR2 + ' ' + q.b + ' ช่อง\nช่องว่างคิดเป็นร้อยละเท่าไร?';
   return S.phase === 1 ? 'บอส! ประตูเปิดได้ 99% แล้วติด\nหาช่องที่ยังดับอยู่ แล้วแตะมัน' : 'ช่องสุดท้ายนี้คิดเป็นร้อยละเท่าไรของประตู?';

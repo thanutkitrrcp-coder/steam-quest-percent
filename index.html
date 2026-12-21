@@ -153,6 +153,7 @@
   ใช้ได้ทั้งแว่น VR, แท็บเล็ต และคอมพิวเตอร์<br>
   <span id="teachOn" class="teach-on" hidden></span><br>
   <button class="btn ghost" id="btnTeach" type="button">สำหรับครู</button>
+  <a class="btn ghost" href="rules/" style="text-decoration:none;display:inline-block;margin-left:6px">📢 กติกาห้องเรียน</a>
 </footer>
 
 <dialog id="teachDlg">
@@ -169,6 +170,7 @@
 </dialog>
 <div id="toast" role="status"></div>
 
+<script src="hub/epoch.js"></script>
 <script src="hub/unlock.js"></script>
 <script>
 'use strict';
@@ -216,7 +218,8 @@ function render(animate) {
     var unlocking = animate && open && wasOpen[ep.id] === false;
     var cls = 'ep' + (!ep.ready ? ' soon' : open ? '' : ' locked') + (ep.id === nextId && !teacher ? ' is-next' : '') + (unlocking ? ' unlocking' : '');
     var chip = done ? '<span class="chip done">ผ่านแล้ว ✓</span>' : (ep.id === nextId && !teacher ? '<span class="chip next">ตอนต่อไป</span>' : '');
-    var go = !ep.ready ? 'เร็ว ๆ นี้ · กำลังสร้าง' : open ? (done ? 'เล่นอีกครั้ง <span>→</span>' : 'เข้าเล่น <span>→</span>') : 'ผ่านตอนที่ ' + (n - 1) + ' ก่อนจึงจะปลดล็อก';
+    var why = !open && ep.ready ? SQUnlock.reason(SID, ep.id) : '';
+    var go = !ep.ready ? 'เร็ว ๆ นี้ · กำลังสร้าง' : open ? (done ? 'เล่นอีกครั้ง <span>→</span>' : 'เข้าเล่น <span>→</span>') : why === 'room' ? 'เปิดพร้อมเพื่อนในคาบถัดไป' : 'ผ่านตอนที่ ' + (n - 1) + ' ก่อนจึงจะปลดล็อก';
     var inner = '<div class="art"><img src="hub/img/' + ep.id.toLowerCase() + '.webp?v=' + IMG_V + '" alt="" loading="' + (n > 3 ? 'lazy' : 'eager') + '">' +
       '<span class="no">ตอนที่ ' + n + '</span>' + chip + ((!open || !ep.ready || unlocking) ? '<div class="lock"><b>' + LOCK_SVG + '</b></div>' : '') + '</div>' +
       '<div class="body"><div class="title">' + (ep.ready ? ep.name : 'เร็ว ๆ นี้') + '</div><div class="topic">' + ep.topic + '</div><div class="go">' + go + '</div></div>';
@@ -268,7 +271,7 @@ $('eps').addEventListener('click', function (e) {
   var ep = EPS.filter(function (x) { return x.id === card.dataset.ep; })[0];
   card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
   if (!ep.ready) return toast('ตอนที่ ' + SQUnlock.num(ep.id) + ' กำลังสร้าง เร็ว ๆ นี้');
-  toast(SID ? 'ตอนที่ ' + SQUnlock.num(ep.id) + ' ยังล็อกอยู่ ต้องผ่านตอนที่ ' + (SQUnlock.num(ep.id) - 1) + ' ก่อน'
+  toast(SID ? (SQUnlock.reason(SID, ep.id) === 'room' ? 'ครูยังไม่เปิดตอนที่ ' + SQUnlock.num(ep.id) + ' ให้ห้องนี้ จะเปิดพร้อมเพื่อนในคาบถัดไป' : 'ตอนที่ ' + SQUnlock.num(ep.id) + ' ยังล็อกอยู่ ต้องผ่านตอนที่ ' + (SQUnlock.num(ep.id) - 1) + ' ก่อน')
             : 'ใส่ห้องและเลขที่ด้านบน เพื่อดูว่าปลดล็อกตอนไหนแล้ว');
 });
 $('eps').addEventListener('keydown', function (e) {
@@ -307,5 +310,6 @@ lookup();
 </script>
 <script src="hub/picker.js"></script>
 <script src="hub/visit.js"></script>
+<script src="hub/help.js"></script>
 </body>
 </html>

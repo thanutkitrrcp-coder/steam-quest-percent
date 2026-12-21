@@ -107,6 +107,19 @@
       '#zoomUI button:active{background:rgba(0,229,255,.4);}',
       '#zoomUI .lv{font-size:12px;color:#BFF6FF;text-shadow:0 1px 3px #000;}',
       'body.flat.land #zoomUI{flex-direction:row;}',
+      // ปุ่มเข้า VR แบบไอคอนแว่น 3 มิติ ลอยข้างปุ่มซูม (ไม่บังโจทย์)
+      'button#btnVRfloat.sqvr{position:absolute;right:calc(100% + 12px);top:-6px;width:58px;height:58px;margin:0;padding:0;border-radius:50%;cursor:pointer;',
+      ' display:none;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:2px solid #4FE3FF;color:#DFFBFF;',
+      ' background:radial-gradient(circle at 34% 28%,#43559c 0%,#16204a 55%,#0b1026 100%);-webkit-tap-highlight-color:transparent;',
+      ' box-shadow:0 7px 14px rgba(0,0,0,.55),0 0 18px rgba(79,227,255,.55),inset 0 2px 5px rgba(255,255,255,.28),inset 0 -4px 8px rgba(0,0,0,.45);}',
+      'button#btnVRfloat.sqvr svg{width:40px;height:26px;filter:drop-shadow(0 3px 2px rgba(0,0,0,.6));animation:sqVRbob 2.6s ease-in-out infinite;}',
+      'button#btnVRfloat.sqvr b{font:800 10px/1 sans-serif;letter-spacing:1px;color:#8FF3FF;text-shadow:0 1px 2px #000;}',
+      'button#btnVRfloat.sqvr:active{transform:scale(.92);}',
+      'button#btnVRfloat.sqvr{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}',
+      'button#btnVRfloat.sqvr.free{position:fixed;right:auto;margin:0;z-index:6;transition:left .18s ease-out,top .18s ease-out;}',
+      'button#btnVRfloat.sqvr.drag{transition:none;transform:scale(1.12);box-shadow:0 12px 22px rgba(0,0,0,.6),0 0 26px rgba(79,227,255,.9);}',
+      '@keyframes sqVRbob{0%,100%{transform:translateY(0) rotate(-4deg);}50%{transform:translateY(-3px) rotate(4deg);}}',
+      'body.flat.land #zoomUI button#btnVRfloat.sqvr{top:50%;margin-top:-29px;}',
       // แนะนำหมุนจอ
       '#rotTip{position:fixed;left:50%;top:70%;transform:translate(-50%,-50%);z-index:12;display:none;width:min(84vw,340px);',
       ' padding:16px;border-radius:16px;text-align:center;background:rgba(8,14,40,.95);border:1.5px solid #FFD166;',
@@ -267,7 +280,7 @@
     if (Math.abs(want - applied) < 0.01) return;
     applied = want; cam.setAttribute('camera', 'fov', want);
   }
-  function blocked(t) { return !t || (t.closest && t.closest('button, input, select, a, #pad2d, #calc2d, #zoomUI, #hud2d, #qbox .qo')); }
+  function blocked(t) { return !t || (t.closest && t.closest('button, input, select, a, #btnVRfloat, #pad2d, #calc2d, #zoomUI, #hud2d, #qbox .qo')); }
   function pinch() {
     var d0 = 0, f0 = FOV0, active = false;
     function dist(t) { var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY; return Math.sqrt(dx * dx + dy * dy); }
@@ -305,6 +318,13 @@
     document.body.classList.toggle('sideq', !!(flatOn && padOn && window.S && S.answerMode && S.answerMode !== 'keypad' && S.mode !== 'test' && innerWidth >= innerHeight));
     if (fsBtn) fsBtn.hidden = !flatOn;
     zoomUI.classList.toggle('on', flatOn && !cine());
+    // จอแนวตั้ง: วางปุ่มซูม (และไอคอน VR) กลางช่องว่างระหว่างกล่องโจทย์กับแป้น ไม่ทับช่องคำตอบ
+    zoomUI.style.top = '';
+    if (flatOn && innerWidth < innerHeight && pad && !pad.classList.contains('hidden')) {
+      var qb = box.getBoundingClientRect(), pr = pad.getBoundingClientRect();
+      var top = qb.bottom > 0 ? qb.bottom : 0, bot = pr.top > top ? pr.top : innerHeight;
+      if (bot - top > 60) zoomUI.style.top = Math.round((top + bot) / 2) + 'px';
+    }
     applyFov();
 
     // คำใบ้เพอร์ซี่: จอแนวนอนย้ายไปไว้ใต้โจทย์ (คอลัมน์ขวาจะได้เหลือแค่แป้น) · จอแนวตั้งอยู่บนแป้นตามเดิม
@@ -368,12 +388,101 @@
   }
   function vrSetup() {
     var b = $('btnVR'), b2 = $('btn2D'), note = $('deviceNote');
-    var fl = document.createElement('button'); fl.type = 'button'; fl.id = 'btnVRfloat'; fl.textContent = '🥽 เข้าสู่ VR';
-    fl.style.cssText = 'position:fixed;z-index:60;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);' +
-      'display:none;padding:10px 22px;border-radius:999px;border:2px solid #4FE3FF;background:rgba(11,16,38,.88);color:#fff;' +
-      'font:inherit;font-weight:700;font-size:18px;cursor:pointer;box-shadow:0 0 18px rgba(79,227,255,.5)';
-    fl.addEventListener('click', function (e) { e.stopPropagation(); tryEnterVR(); });
-    document.body.appendChild(fl);
+    var fl = document.createElement('button'); fl.type = 'button'; fl.id = 'btnVRfloat';
+    fl.setAttribute('aria-label', 'เข้าสู่ VR'); fl.title = 'เข้าสู่ VR';
+    fl.innerHTML = '<svg viewBox="0 0 64 40" aria-hidden="true"><defs>' +
+      '<linearGradient id="sqVg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B8F8FF"/><stop offset=".55" stop-color="#3FC8F0"/><stop offset="1" stop-color="#1878C0"/></linearGradient>' +
+      '<radialGradient id="sqVl" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#5B3FD9"/><stop offset="1" stop-color="#0B1026"/></radialGradient></defs>' +
+      '<path d="M3 15 Q0 18 3 21" stroke="#1878C0" stroke-width="3" fill="none"/><path d="M61 15 Q64 18 61 21" stroke="#1878C0" stroke-width="3" fill="none"/>' +
+      '<path transform="translate(0 3)" fill="#0E4F86" d="M10 4h44a6 6 0 0 1 6 6v15a8 8 0 0 1-8 8H42l-5-6a6 6 0 0 0-10 0l-5 6H12a8 8 0 0 1-8-8V10a6 6 0 0 1 6-6z"/>' +
+      '<path fill="url(#sqVg)" d="M10 4h44a6 6 0 0 1 6 6v15a8 8 0 0 1-8 8H42l-5-6a6 6 0 0 0-10 0l-5 6H12a8 8 0 0 1-8-8V10a6 6 0 0 1 6-6z"/>' +
+      '<ellipse cx="20" cy="17" rx="8" ry="7" fill="url(#sqVl)"/><ellipse cx="44" cy="17" rx="8" ry="7" fill="url(#sqVl)"/>' +
+      '<ellipse cx="17" cy="14" rx="2.6" ry="1.8" fill="#fff" opacity=".8"/><ellipse cx="41" cy="14" rx="2.6" ry="1.8" fill="#fff" opacity=".8"/>' +
+      '<path d="M12 7h40" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".55"/></svg><b>VR</b>';
+    fl.className = 'sqvr';
+    (zoomUI || document.body).appendChild(fl);
+
+    // ----- ลากไอคอนแว่นไปวางที่ไหนก็ได้ ปล่อยแล้วเกาะขอบซ้าย/ขวา · จำตำแหน่งในเครื่อง · กดค้างนิ่ง ๆ = กลับข้างปุ่มซูม -----
+    var POSK = 'sq_vr_pos', SZ = 58, M = 8, pos = null, drag = null, suppress = 0;
+    try { pos = JSON.parse(localStorage.getItem(POSK) || 'null'); } catch (e) {}
+    function savePos() { try { if (pos) localStorage.setItem(POSK, JSON.stringify(pos)); else localStorage.removeItem(POSK); } catch (e) {} }
+    function sx(side) { return side === 'l' ? M + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sal')) || 0) : innerWidth - SZ - M; }
+    function obstacles() {
+      var out = [];
+      ['qbox', 'pad2d', 'hud2d', 'zoomUI', 'calc2d', 'sqChoose'].forEach(function (id) {
+        var el = $(id); if (!el || el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return;
+        var cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.1 || cs.pointerEvents === 'none') return;
+        var r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push(r);
+      });
+      return out;
+    }
+    function freeY(x, want) {   // หาตำแหน่งแนวตั้งที่ไม่ทับกล่องอื่น ใกล้ตำแหน่งที่นักเรียนวางมากที่สุด
+      var lo = M + 4, hi = innerHeight - SZ - M, cuts = [];
+      obstacles().forEach(function (r) { if (r.right > x - 4 && r.left < x + SZ + 4) cuts.push([r.top - SZ - 6, r.bottom + 6]); });
+      var best = null, cands = [Math.min(hi, Math.max(lo, want))];
+      cuts.forEach(function (c) { cands.push(c[0], c[1]); });
+      cands.forEach(function (y) {
+        if (y < lo || y > hi) return;
+        for (var i = 0; i < cuts.length; i++) if (y > cuts[i][0] && y < cuts[i][1]) return;
+        if (best === null || Math.abs(y - want) < Math.abs(best - want)) best = y;
+      });
+      return best;
+    }
+    function place() {
+      if (drag) return;
+      if (!pos) {   // ยังไม่เคยย้าย = อยู่ข้างปุ่มซูมตามเดิม
+        if (fl.parentNode !== zoomUI && zoomUI) { fl.classList.remove('free'); fl.style.left = fl.style.top = ''; zoomUI.appendChild(fl); }
+        return;
+      }
+      if (fl.parentNode !== document.body) { document.body.appendChild(fl); fl.classList.add('free'); }
+      var want = pos.y * innerHeight, side = pos.side, y = freeY(sx(side), want);
+      if (y === null) { side = side === 'l' ? 'r' : 'l'; y = freeY(sx(side), want); }
+      if (y === null) { side = pos.side; y = Math.min(innerHeight - SZ - M, Math.max(M, want)); }
+      fl.style.left = sx(side) + 'px'; fl.style.top = Math.round(y) + 'px';
+    }
+    fl.addEventListener('pointerdown', function (e) {
+      if (e.button > 0) return;
+      var r = fl.getBoundingClientRect();
+      drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false,
+        hold: setTimeout(function () {   // กดค้างนิ่ง ๆ 0.8 วินาที = คืนตำแหน่งเดิม
+          if (!drag || drag.moved) return;
+          pos = null; savePos(); suppress = Date.now(); drag = null; fl.classList.remove('drag'); place();
+          if (window.toast) toast('ย้ายไอคอนแว่น VR กลับข้างปุ่มซูมแล้ว');
+        }, 800) };
+      try { fl.setPointerCapture(e.pointerId); } catch (er) {}
+      e.stopPropagation();
+    });
+    addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 12) return;
+      if (!drag.moved) {
+        drag.moved = true; clearTimeout(drag.hold);
+        var r = fl.getBoundingClientRect();
+        if (fl.parentNode !== document.body) { document.body.appendChild(fl); try { fl.setPointerCapture(e.pointerId); } catch (er) {} }
+        fl.classList.add('free', 'drag'); fl.style.left = r.left + 'px'; fl.style.top = r.top + 'px';
+      }
+      fl.style.left = Math.min(innerWidth - SZ, Math.max(0, e.clientX - drag.dx)) + 'px';
+      fl.style.top = Math.min(innerHeight - SZ, Math.max(0, e.clientY - drag.dy)) + 'px';
+      e.preventDefault(); e.stopPropagation();
+    });
+    function endDrag(e) {
+      if (!drag || (e && e.pointerId !== drag.id)) return;
+      clearTimeout(drag.hold);
+      var moved = drag.moved; drag = null; fl.classList.remove('drag');
+      if (!moved) return;
+      var r = fl.getBoundingClientRect();
+      pos = { side: (r.left + SZ / 2) < innerWidth / 2 ? 'l' : 'r', y: Math.max(0, Math.min(1, r.top / innerHeight)) };
+      savePos(); suppress = Date.now(); place();
+    }
+    addEventListener('pointerup', endDrag, true);
+    addEventListener('pointercancel', endDrag, true);
+    fl.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (Date.now() - suppress < 400) return;   // เพิ่งลากหรือเพิ่งคืนตำแหน่ง ไม่นับเป็นการกด
+      tryEnterVR();
+    });
+    addEventListener('resize', function () { setTimeout(place, 120); });
     function paint() {
       if (b && xrOK) {
         var ready = sceneReady();
@@ -387,7 +496,8 @@
           if (note) note.textContent = 'ใส่แว่นอยู่: กด "เข้าสู่ VR" เพื่อเข้าไปอยู่ในห้อง 360° (ถ้าแว่นถามสิทธิ์ ให้กด "อนุญาต")';
         }
       }
-      fl.style.display = (xrOK && flatOn && sceneReady() && !(window.CS && CS.active)) ? 'block' : 'none';
+      fl.style.display = (xrOK && flatOn && sceneReady() && !(window.CS && CS.active)) ? 'flex' : 'none';
+      if (fl.style.display === 'flex') place();
     }
     if (navigator.xr && navigator.xr.isSessionSupported) {
       navigator.xr.isSessionSupported('immersive-vr').then(function (ok) { xrOK = !!ok; paint(); }).catch(function () {});

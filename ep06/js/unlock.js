@@ -66,24 +66,42 @@ var SQUnlock = {
   },
 
   // ---------- เปิดหรือล็อก ----------
+  // v3.5: ครูเปิดตอนเป็นรายห้อง (Code.gs ส่ง open = 'EP03' หรือ '' = ไม่จำกัด)
+  roomOf: function (sid) { return String(sid || '').split('-')[0]; },
+  roomLimit: function (sid) {
+    var c = this.cache[sid];
+    if (c && c.open !== undefined) return this.num(c.open);
+    try { var r = JSON.parse(localStorage.getItem('sq_room_open_' + this.roomOf(sid)) || 'null'); if (r && Date.now() - r.t < 12 * 3600e3) return this.num(r.ep); } catch (e) {}
+    return 0;
+  },
+  roomKnown: function (sid) { var c = this.cache[sid]; return !!(c && c.open !== undefined && Date.now() - c.t < 5 * 60e3); },
+  roomBlocks: function (sid, ep) { var lim = this.roomLimit(sid); return !!(lim && this.num(ep) > lim && !this.teacher()); },
   openLocal: function (sid, ep) {
     var n = this.num(ep);
     if (n <= 1 || this.teacher()) return true;
-    return !!this.passed(sid)[this.prevOf(ep)];
+    if (!this.passed(sid)[this.prevOf(ep)]) return false;
+    return !this.roomBlocks(sid, ep);
+  },
+  // เหตุที่ล็อก: 'prev' = ยังไม่ผ่านตอนก่อน · 'room' = ครูยังไม่เปิดให้ห้องนี้
+  reason: function (sid, ep) {
+    if (this.openLocal(sid, ep)) return '';
+    return this.passed(sid)[this.prevOf(ep)] ? 'room' : 'prev';
   },
   // ถามชีตว่าเด็กคนนี้ผ่าน EP ไหนแล้ว  cb(list | null)  null = ติดต่อไม่ได้
   fetch: function (sid, cb) {
     var self = this, url = this.url();
     if (!sid || !url || typeof fetch !== 'function') return cb(null);
     var c = this.cache[sid];
-    if (c && Date.now() - c.t < 60e3) return cb(c.list);
+    if (c && Date.now() - c.t < 30e3) return cb(c.list);
     var done = false, timer = setTimeout(function () { if (!done) { done = true; cb(null); } }, 8000);
     fetch(url + '?action=progress&student=' + encodeURIComponent(sid), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (done) return; done = true; clearTimeout(timer);
         if (!j || !j.ok || !Array.isArray(j.passed)) return cb(null);
-        self.cache[sid] = { t: Date.now(), list: j.passed };
+        var open = typeof j.open === 'string' ? j.open : '';   // Code.gs เก่าไม่มี open = ไม่จำกัด
+        self.cache[sid] = { t: Date.now(), list: j.passed, open: open };
+        try { localStorage.setItem('sq_room_open_' + self.roomOf(sid), JSON.stringify({ ep: open, t: Date.now() })); } catch (e) {}
         self.merge(sid, j.passed);
         cb(j.passed);
       })
@@ -92,15 +110,16 @@ var SQUnlock = {
   // cb('open' | 'locked' | 'offline')
   check: function (sid, ep, cb) {
     var self = this;
-    if (this.openLocal(sid, ep)) return cb('open');
+    if (this.openLocal(sid, ep) && (this.roomKnown(sid) || this.num(ep) <= 1 || this.teacher() || !this.url())) return cb('open');
     if (!sid) return cb('locked');
     this.fetch(sid, function (list) {
       if (self.openLocal(sid, ep)) return cb('open');
-      cb(list ? 'locked' : 'offline');
+      cb(list ? self.reason(sid, ep) === 'room' ? 'room' : 'locked' : 'offline');
     });
   },
   lockText: function (ep, st) {
     var prev = this.prevOf(ep);
+    if (st === 'room') return 'ครูยังไม่เปิด ' + ep + ' ให้ห้องนี้ จะเปิดพร้อมเพื่อนในคาบถัดไป ระหว่างนี้ทบทวนตอนเดิม หรืออาสาช่วยเพื่อนได้นะ';
     if (st === 'offline') return 'ตรวจไม่ได้ว่าผ่าน ' + prev + ' แล้วหรือยัง เพราะต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง หรือให้ครูปลดล็อกที่หน้าแรก';
     return 'ตอนนี้ยังล็อกอยู่ ต้องผ่าน ' + prev + ' ก่อน (ผ่านอย่างน้อย 5 จาก 6 ด่าน)';
   }
@@ -145,13 +164,14 @@ var SQUnlock = {
     if (SQUnlock.num(ep) <= 1) return showMsg('');
     if (SQUnlock.teacher()) return showMsg('โหมดครู: ปลดล็อกทุกตอนบนเครื่องนี้', 'ok');
     if (st === 'open') return showMsg('ปลดล็อกแล้ว เพราะผ่าน ' + SQUnlock.prevOf(ep) + ' แล้ว', 'ok');
+    if (st === 'room') return showMsg(SQUnlock.lockText(ep, 'room'), 'lock');
     if (st === 'wait') return showMsg('กำลังตรวจว่าผ่าน ' + SQUnlock.prevOf(ep) + ' แล้วหรือยัง...', 'wait');
     if (!sid) return showMsg('ตอนนี้ล็อกอยู่ ใส่ห้องและเลขที่ เพื่อตรวจว่าผ่าน ' + SQUnlock.prevOf(ep) + ' แล้วหรือยัง', 'lock');
     showMsg(SQUnlock.lockText(ep, st), 'lock');
   }
   function refresh() {
     var sid = loginSid();
-    if (SQUnlock.openLocal(sid, ep)) return render(sid, 'open');
+    if (SQUnlock.openLocal(sid, ep) && (SQUnlock.roomKnown(sid) || SQUnlock.num(ep) <= 1 || SQUnlock.teacher())) return render(sid, 'open');
     if (!sid) return render('', 'locked');
     render(sid, 'wait');
     SQUnlock.check(sid, ep, function (st) { if (loginSid() === sid) render(sid, st); });
@@ -159,7 +179,7 @@ var SQUnlock = {
 
   begin = window.begin = function (mode, trial) {
     var sid = loginSid();
-    if (SQUnlock.openLocal(sid, ep)) return origBegin(mode, trial);
+    if (SQUnlock.openLocal(sid, ep) && (!sid || SQUnlock.roomKnown(sid) || SQUnlock.num(ep) <= 1 || SQUnlock.teacher() || !SQUnlock.url())) return origBegin(mode, trial);
     // ยังไม่ใส่ห้อง/เลขที่ในโหมดปกติ: ให้เกมเดิมแจ้งเตือนตามปกติ
     if (!sid && !trial) return origBegin(mode, trial);
     if (!sid) { render('', 'locked'); toast('โหมดทดลองของตอนนี้ล็อกอยู่ ใส่ห้องและเลขที่ หรือให้ครูปลดล็อก'); return; }
@@ -261,6 +281,7 @@ var SQUnlock = {
         origReplay(ok); showNav(true);
         var nx = nextInfo();
         if (nx.open) say('ตอนที่ ' + nx.n + ' ปลดล็อกแล้ว! กด "ไปตอนที่ ' + nx.n + '" ได้เลย');
+        else if (nx.ready && ok && SQUnlock.roomBlocks(loginSid(), nx.id)) say('เก่งมาก! ตอนที่ ' + nx.n + ' จะเปิดพร้อมเพื่อนในคาบถัดไป ระหว่างนี้อาสาช่วยเพื่อนได้นะ');
         else if (!nx.ready && ok) say('ผ่านครบแล้ว! ตอนที่ ' + nx.n + ' กำลังมาเร็ว ๆ นี้');
       };
       showReplay._nav = true;
@@ -281,6 +302,9 @@ var SQUnlock = {
       if (i) { i.addEventListener('change', refresh); i.addEventListener('blur', refresh); }
     });
     refresh();
+    // เลขที่ถูกเติมจากการแตะเลือก (ไม่มี change event) จึงตรวจซ้ำเมื่อเปลี่ยนคน
+    var seen = loginSid();
+    setInterval(function () { var s2 = loginSid(); if (s2 !== seen) { seen = s2; refresh(); } }, 1500);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 0); });
   else setTimeout(init, 0);

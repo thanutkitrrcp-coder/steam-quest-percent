@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>กติกาห้องเรียน · STEAM QUEST</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--card:rgba(255,255,255,.035);--card2:rgba(255,255,255,.06);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);--fg:#f3f6ff;--mut:#8d98b3;--mut2:#5d6882;--shadow:0 10px 30px -12px rgba(0,0,0,.6)}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#060a14;color:var(--fg);font-family:"IBM Plex Sans Thai","Sarabun","Noto Sans Thai","Leelawadee UI",Tahoma,sans-serif;-webkit-font-smoothing:antialiased}
+  button{font:inherit;color:inherit}
+  /* ---------- ประกาศหน้าชั้น ---------- */
+  .ann{position:fixed;inset:0;z-index:40;display:none;background:radial-gradient(1000px 600px at 20% 0%,rgba(96,165,250,.18),transparent 60%),radial-gradient(900px 600px at 100% 100%,rgba(167,139,250,.16),transparent 60%),#060a14;overflow:auto}
+  .ann.on{display:block}
+  .ann-in{max-width:1180px;margin:0 auto;padding:3vh 5vw 3vh;min-height:100%;display:flex;flex-direction:column}
+  .ann-top{display:flex;align-items:center;gap:10px;margin-bottom:2.2vh;flex-wrap:wrap}
+  .ann-tabs{display:flex;gap:8px;flex-wrap:wrap}
+  .ann-tabs button{border:1px solid var(--line2);background:var(--card);color:var(--mut);padding:8px 16px;border-radius:999px;cursor:pointer;font-weight:600;font-size:15px}
+  .ann-tabs button.on{background:var(--fg);color:#0b1020;border-color:var(--fg)}
+  .ann-x{margin-left:auto;border:1px solid var(--line2);background:var(--card);border-radius:12px;padding:8px 14px;cursor:pointer;font-weight:600}
+  .ann h1{font-size:clamp(28px,min(4.4vw,7vh),58px);margin:0 0 1vh;line-height:1.2;font-weight:700}
+  .ann .sub{font-size:clamp(15px,min(1.9vw,3vh),24px);color:var(--mut);margin:0 0 2.6vh}
+  .ann ol{list-style:none;margin:0;padding:0;display:grid;gap:1.3vh}
+  .ann li{display:flex;gap:2vw;align-items:center;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:18px;padding:1.5vh 2.2vw;box-shadow:var(--shadow)}
+  .ann li .ic{flex:none;width:clamp(44px,min(5vw,8.4vh),72px);height:clamp(44px,min(5vw,8.4vh),72px);border-radius:18px;display:grid;place-items:center;font-size:clamp(24px,min(2.8vw,4.6vh),38px);background:var(--c,rgba(96,165,250,.18))}
+  .ann li b{display:block;font-size:clamp(18px,min(2.4vw,4vh),34px);line-height:1.3}
+  .ann li span{display:block;color:var(--mut);font-size:clamp(13px,min(1.6vw,2.6vh),21px);margin-top:4px;line-height:1.45}
+  .ann .foot{margin-top:auto;padding-top:2vh;color:var(--mut2);font-size:14px;text-align:center}
+  @media (prefers-reduced-motion:no-preference){.ann.on li{animation:up .5s cubic-bezier(.2,.8,.2,1) both}.ann.on li:nth-child(2){animation-delay:.06s}.ann.on li:nth-child(3){animation-delay:.12s}.ann.on li:nth-child(4){animation-delay:.18s}.ann.on li:nth-child(5){animation-delay:.24s}.ann.on li:nth-child(6){animation-delay:.3s}}
+  @keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .ann{display:block;position:static;min-height:100vh}
+  .fs{border:1px solid var(--line2);background:var(--card);border-radius:12px;padding:8px 14px;cursor:pointer;font-weight:600}
+  .home{color:var(--mut);font-size:14px;text-decoration:none;margin-left:6px}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="ann on" id="ann"><div class="ann-in">
+  <div class="ann-top"><div class="ann-tabs" id="annTabs"></div><button class="ann-x fs" id="fsBtn" type="button">⛶ เต็มจอ</button><a class="home" href="../">หน้าแรก</a></div>
+  <h1 id="annH"></h1><p class="sub" id="annS"></p>
+  <ol id="annL"></ol>
+  <div class="foot">STEAM QUEST · ภารกิจกู้จักรวาลร้อยละ · กด ← → เพื่อเปลี่ยนหน้า</div>
+</div></div>
+<script>
+(function () {
+  'use strict';
+  // แก้ข้อความประกาศได้ที่นี่
+  var ANN = [
+    { tab: '🤝 จิตอาสาช่วยเพื่อน', h: 'ผู้พิทักษ์จิตอาสา', s: 'ทำภารกิจของตัวเองเสร็จแล้ว มาช่วยเพื่อนกันนะ', items: [
+      ['🙋', 'อาสาเมื่อทำตอนของตัวเองเสร็จแล้ว', 'กด "🤝 อาสาช่วยเพื่อน" ที่หน้าจบตอน เลือกเพื่อนที่ขอ แล้วกด "ไปช่วย"', 'rgba(52,211,153,.18)'],
+      ['❓', 'ช่วยด้วยคำถามนำ ไม่บอกคำตอบ', 'เช่น "โจทย์ถามหาอะไร" "ฐานของร้อยละคือจำนวนไหน" "ขั้นแรกต้องหาอะไร"', 'rgba(96,165,250,.18)'],
+      ['✋', 'ติดด่านไม่ต้องอาย กด "ขอเพื่อนช่วย"', 'ปุ่มอยู่ใต้ปุ่ม "ขอคำใบ้" บนจอ หรือใต้เพอร์ซี่ในแว่น การขอความช่วยเหลือคือความกล้า', 'rgba(251,191,36,.18)'],
+      ['💬', 'พูดสุภาพ ให้กำลังใจ ให้เพื่อนกดตอบเอง', 'ช่วยเสร็จแล้วกด "ช่วยเสร็จแล้ว" และเล่าสั้น ๆ ว่าช่วยอย่างไร', 'rgba(167,139,250,.18)'],
+      ['🏅', 'ไม่มีแต้ม ไม่มีอันดับ', 'ท้ายหน่วยครูมอบตรา "ผู้พิทักษ์จิตอาสา" ให้คนที่ช่วยอย่างตั้งใจ', 'rgba(248,113,113,.16)']
+    ] },
+    { tab: '🥽 ข้อปฏิบัติการใช้สื่อ', h: 'ก่อนเริ่มภารกิจ', s: 'ทำตามนี้ทุกครั้ง ผลงานของเราจะถูกบันทึกครบ', items: [
+      ['🔑', 'เข้าด้วยห้อง เลขที่ และรหัสลับของตัวเอง', 'ห้ามกดปุ่ม "ครูและผู้สนใจ" คะแนนจะไม่ถูกบันทึก', 'rgba(96,165,250,.18)'],
+      ['👀', 'ตรวจว่าหน้าจอขึ้นเลขที่ของเรา', 'ถ้าขึ้นของเพื่อน กด "ไม่ใช่ฉัน" แล้วเข้าใหม่', 'rgba(52,211,153,.18)'],
+      ['✍️', 'ทำแบบทดสอบให้ครบ 5 ข้อก่อนถอดแว่น', 'ไม่ต้องรีบ คิดทีละขั้น ตรวจก่อนส่ง', 'rgba(251,191,36,.18)'],
+      ['🔁', 'จบแล้วระบบออกจากระบบให้เอง', 'ทำแบบประเมินให้เสร็จ แล้วส่งแว่นให้เพื่อนได้เลย ตอนถัดไปจะเปิดพร้อมเพื่อนในคาบหน้า', 'rgba(167,139,250,.18)'],
+      ['😵', 'เวียนหัว ถอดแว่นพักแล้วบอกครู', 'เล่นต่อแบบจอได้ ผลงานบันทึกเหมือนกัน', 'rgba(248,113,113,.16)']
+    ] }
+  ];
+  var $ = function (id) { return document.getElementById(id); }, i0 = 0;
+  function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; }
+  function show(i) {
+    i0 = i; var a = ANN[i];
+    $('annH').textContent = a.h; $('annS').textContent = a.s;
+    var tb = $('annTabs'); tb.replaceChildren();
+    ANN.forEach(function (x, j) { var b = el('button', j === i ? 'on' : '', x.tab); b.type = 'button'; b.onclick = function () { show(j); }; tb.appendChild(b); });
+    var ol = $('annL'); ol.replaceChildren();
+    a.items.forEach(function (it) { var li = el('li'), ic = el('div', 'ic', it[0]); ic.style.setProperty('--c', it[3]); var tx = el('div'); tx.append(el('b', '', it[1]), el('span', '', it[2])); li.append(ic, tx); ol.appendChild(li); });
+    var an = $('ann'); an.classList.remove('on'); void an.offsetWidth; an.classList.add('on');
+    try { history.replaceState(null, '', '#' + (i + 1)); } catch (e) {}
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight') show((i0 + 1) % ANN.length);
+    if (e.key === 'ArrowLeft') show((i0 + ANN.length - 1) % ANN.length);
+  });
+  $('fsBtn').onclick = function () {
+    try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) {}
+  };
+  show(Math.max(0, Math.min(ANN.length - 1, (parseInt(location.hash.slice(1), 10) || 1) - 1)));
+})();
+</script>
+</body>
+</html>
