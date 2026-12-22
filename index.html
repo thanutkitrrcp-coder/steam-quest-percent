@@ -37,6 +37,12 @@
        background:linear-gradient(90deg,#ffe29a,var(--gold) 40%,#ff9f6a); -webkit-background-clip:text; background-clip:text; color:transparent;
        text-shadow:none; filter:drop-shadow(0 0 18px rgba(255,190,90,.35)); }
   header p { color:var(--muted); font-size:17px; margin:14px 0 0; }
+  /* ตัวละครหน้าปก (ภาพจากโมเดล 3 มิติในเกม) */
+  .cast { display:block; max-width:880px; margin:2px auto -12px; }
+  .cast img { display:block; width:100%; height:auto; animation:castIn .9s ease-out both; filter:drop-shadow(0 10px 24px rgba(6,10,40,.55)); }
+  @keyframes castIn { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
+  @media (max-width:640px) { .cast { margin:2px -10px -6px; } .cast img { aspect-ratio:870/540; } header { padding-top:30px; } }
+  @media (prefers-reduced-motion:reduce) { .cast img { animation:none; } }
   .trailer { display:inline-flex; align-items:center; gap:12px; margin-top:18px; padding:10px 22px 10px 10px; border-radius:999px; text-decoration:none;
              color:var(--text); font-weight:600; font-size:17px; background:rgba(16,22,56,.7); border:1.5px solid rgba(255,209,102,.7);
              box-shadow:0 0 24px rgba(255,190,90,.25); transition:transform .2s, box-shadow .2s; }
@@ -128,6 +134,7 @@
 <header>
   <div class="tag">คณิตศาสตร์ ป.5 · หน่วยที่ 5 ร้อยละ</div>
   <h1>STEAM QUEST<span class="th">ภารกิจกู้จักรวาลร้อยละ</span></h1>
+  <picture class="cast"><source media="(max-width: 640px)" srcset="hub/img/cast_m.webp?v=1"><img src="hub/img/cast.webp?v=1" alt="ตัวละคร: ลุงโนวา ไลรา เพอร์ซี่ แม็กซ์ ไค ป้าเวก้า และเงาลึกลับ" width="1800" height="720" fetchpriority="high"></picture>
   <p>เริ่มจากตอนที่ 1 ผ่านแต่ละตอนแล้วตอนต่อไปจะปลดล็อก</p>
   <a class="trailer" href="trailer/"><span class="pl" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z" fill="#06122b"/></svg></span>ดูตัวอย่างก่อนเริ่มภารกิจ<small>1 นาทีครึ่ง</small></a>
 </header>
