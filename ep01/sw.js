@@ -1,6 +1,6 @@
 // Service worker: เก็บไฟล์ไว้ในแว่น เปิดครั้งต่อไปเร็วและเล่นได้แม้เน็ตสะดุด
 // เปลี่ยนเลข VERSION ทุกครั้งที่อัปไฟล์ใหม่ (ลบเฉพาะแคชของตอนนี้ ไม่ยุ่งแคชตอนอื่นบนเว็บเดียวกัน)
-const VERSION = 'ep01-v2.8.8';
+const VERSION = 'ep01-v2.8.9';
 const PRECACHE = [
   './', 'index.html', 'manifest.webmanifest',
   'js/epoch.js', 'js/config.js', 'js/core.js', 'js/ui-style.js', 'js/scene-common.js', 'js/scene-room.js', 'js/scene-planet.js', 'js/characters.js', 'js/figure.js', 'js/scene-cinematic.js', 'js/cutscene.js', 'js/audio.js', 'js/assess.js', 'js/logger.js', 'js/game.js', 'js/unlock.js', 'js/calc.js', 'js/flat.js', 'js/assess-typed.js', 'js/picker.js', 'js/visit.js', 'js/survey.js', 'js/activity.js', 'js/resume.js', 'js/help.js', 'js/challenge.js',
@@ -8,7 +8,7 @@ const PRECACHE = [
   'assets/voice/cs01_01.mp3', 'assets/voice/cs01_02.mp3', 'assets/voice/cs01_03.mp3', 'assets/voice/cs01_04.mp3',
   'assets/voice/cs01_05.mp3', 'assets/voice/cs01_06.mp3', 'assets/voice/cs01_07.mp3', 'assets/voice/cs01_08.mp3',
   'assets/voice/dlg/intro_01.mp3', 'assets/voice/dlg/intro_02.mp3', 'assets/voice/dlg/intro_03.mp3', 'assets/voice/dlg/intro_04.mp3', 'assets/voice/dlg/intro_05.mp3', 'assets/voice/dlg/intro_06.mp3', 'assets/voice/dlg/intro_07.mp3', 'assets/voice/dlg/intro_08.mp3', 'assets/voice/dlg/intro_09.mp3', 'assets/voice/dlg/break_01.mp3', 'assets/voice/dlg/break_02.mp3', 'assets/voice/dlg/outro_01.mp3', 'assets/voice/dlg/outro_02.mp3', 'assets/voice/dlg/outro_03.mp3', 'assets/voice/dlg/outro_04.mp3', 'assets/voice/dlg/outro_05.mp3', 'assets/voice/dlg/outro_06.mp3', 'assets/voice/dlg/outro_07.mp3', 'assets/voice/dlg/brief_01.mp3', 'assets/voice/dlg/brief_02.mp3', 'assets/voice/dlg/brief_03.mp3', 'assets/voice/dlg/brief_04.mp3', 'assets/voice/dlg/brief_05.mp3', 'assets/voice/dlg/brief_06.mp3', 'assets/voice/dlg/brief_07.mp3', 'assets/voice/dlg/brief_08.mp3', 'assets/voice/dlg/brief_09.mp3',
-  'assets/cine/bg1.jpg', 'assets/cine/bg2.jpg', 'assets/cine/bg3.jpg', 'assets/cine/bg4.jpg', 'assets/cine/bg5.jpg', 'assets/cine/bg6.jpg',
+  'assets/cine/tr_core.webp', 'assets/cine/bg2.jpg', 'assets/cine/tr_red.webp', 'assets/cine/tr_dark.webp', 'assets/cine/bg4.jpg', 'assets/cine/bg5.jpg', 'assets/cine/bg6.jpg',
   'icons/icon-192.png', 'icons/icon-512.png'
 ];
 

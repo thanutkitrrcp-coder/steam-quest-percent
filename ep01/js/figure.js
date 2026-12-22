@@ -1532,3 +1532,176 @@ function figNovaAttach(r, gltf) {
     });
   }, 500);
 })();
+
+// =====================================================================
+// ป้าเวก้า (EP05 · แม่ค้าที่จ้างให้ช่วยคิดเงิน) · เดิมมีแค่เสียงพูด → ยืนหน้าแผงร้านด้านซ้าย ถือเครื่องคิดเลข
+// ตอนป้าพูด: พยักหน้า เอียงศีรษะ ตัวโยกเล็กน้อย
+// =====================================================================
+var FIG_VEGA = {
+  base: '../hub/char/',
+  file: { ultra: 'vega_hi.glb', high: 'vega_hi.glb', medium: 'vega_hi.glb', vr: 'vega_vr.glb', low: 'vega_low.glb' },
+  height: 1.55, pos: [-2.4, 0, -2.0], neck: [0, 0.785, -0.01]
+};
+function figVegaAttach(G, gltf) {
+  var src = null; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(function (m) { if (m.isMesh && !src) src = m; });
+  if (!src) return null;
+  var F = FIG_VEGA, geo = src.geometry.clone(); geo.applyMatrix4(src.matrixWorld); geo.computeBoundingBox();
+  var bb = geo.boundingBox, hh = bb.max.y - bb.min.y;
+  geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); geo.scale(1 / hh, 1 / hh, 1 / hh);
+  var pos = geo.attributes.position, n = pos.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  var ss = function (a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (var i = 0; i < n; i++) {
+    var x = pos.getX(i), y = pos.getY(i), wh = ss(0.775, 0.805, y) * (y < 0.83 ? 1 - ss(0.11, 0.14, Math.abs(x)) : 1);
+    si[i * 4] = 0; si[i * 4 + 1] = 1; sw[i * 4] = 1 - wh; sw[i * 4 + 1] = wh;
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  geo.scale(F.height, F.height, F.height);
+  var mat = src.material.clone(); mat.metalness = 0; mat.roughness = Math.max(0.45, mat.roughness);
+  if ('specularIntensity' in mat) mat.specularIntensity = 0.45;
+  if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = 0.2; }
+  var b0 = new THREE.Bone(), bH = new THREE.Bone(); bH.position.set(F.neck[0] * F.height, F.neck[1] * F.height, F.neck[2] * F.height); b0.add(bH);
+  var mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(b0); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton([b0, bH])); mesh.frustumCulled = false;
+  var root = new THREE.Group(); root.position.set(F.pos[0], F.pos[1], F.pos[2]); root.rotation.y = Math.atan2(-F.pos[0], -F.pos[2]) - 0.15;
+  root.add(mesh); G.add(root);
+  var tv = 0, last = performance.now();
+  mesh.onBeforeRender = function () {
+    var now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), t = now / 1000; last = now;
+    var talk = false; try { talk = window.S && S.mode === 'dialog' && Cast.speaker === 'ป้าเวก้า'; } catch (e) {}
+    tv += ((talk ? 1 : 0) - tv) * Math.min(1, dt * 5);
+    var br = Math.sin(t * 1.5);
+    mesh.scale.y = 1 + br * 0.004; mesh.rotation.z = tv * Math.sin(t * 2.1) * 0.025;
+    bH.rotation.set(Math.sin(t * 0.7) * 0.03 + tv * (Math.sin(t * 7.2) * 0.05 - 0.03), Math.sin(t * 0.45) * 0.09 + tv * Math.sin(t * 2.4) * 0.07, tv * Math.sin(t * 3.0) * 0.04);
+  };
+  return root;
+}
+(function () {
+  var busy = false;
+  setInterval(function () {
+    if (busy || window.FIG_VEGA_OFF || !window.THREE || !THREE.GLTFLoader) return;
+    if (typeof CHAR_COLOR === 'undefined' || !CHAR_COLOR['ป้าเวก้า']) return;          // มีเฉพาะตอนที่ป้าเวก้าอยู่ในบท (EP05)
+    var L = window.Lab; if (!L || !L.group || L._vega) return;
+    busy = true; L._vega = 'loading';
+    figLoadGLB(FIG_VEGA.base + FIG_VEGA.file[figPickLod()], function (g) {
+      busy = false; if (!g) { L._vega = 'fail'; return; }
+      try { L._vega = figVegaAttach(L.group, g) || 'fail'; } catch (e) { L._vega = 'fail'; console.warn('vega glb', e); }
+    });
+  }, 500);
+})();
+
+// =====================================================================
+// ดร.โอไรออน (ฉากเปิด EP01 · ช็อตห้องแล็บ ยืนหันหลังเอื้อมมือแตะจอโฮโลแกรม) แบบโมเดล GLB
+// cutscene เดิมยังสั่ง Cine.orionArmR / orionForeR / orionArmL / orionGroup ได้ → ส่งต่อไปที่กระดูก
+// =====================================================================
+var FIG_ORION = {
+  base: '../hub/char/',
+  file: { ultra: 'orion_hi.glb', high: 'orion_hi.glb', medium: 'orion_hi.glb', vr: 'orion_low.glb', low: 'orion_low.glb' },
+  height: 1.78, reach: 0,
+  arm: [[0.19, 1.43, -0.01], [0.25, 1.12, -0.02], [0.27, 0.90, 0.03], [0.27, 0.76, 0.06]]   // ไหล่ ศอก ข้อมือ ปลายนิ้ว (ด้าน +x)
+};
+function figOrionAttach(grp, gltf) {
+  var src = null; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(function (m) { if (m.isMesh && !src) src = m; });
+  if (!src) return null;
+  var F = FIG_ORION, V = THREE.Vector3, geo = src.geometry.clone(); geo.applyMatrix4(src.matrixWorld); geo.computeBoundingBox();
+  var bb = geo.boundingBox, s = F.height / (bb.max.y - bb.min.y);
+  geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); geo.scale(s, s, s);
+  var ss = function (a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  var J = F.arm.map(function (q) { return new V(q[0], q[1], q[2]); }), p = new V(), q = new V();
+  var pos = geo.attributes.position, n = pos.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  // กระดูก: 0 ลำตัว · 1 แขนบนซ้าย 2 แขนล่างซ้าย · 3 แขนบนขวา 4 แขนล่างขวา
+  for (var i = 0; i < n; i++) {
+    p.fromBufferAttribute(pos, i); var sg = p.x < 0 ? -1 : 1; q.set(Math.abs(p.x), p.y, p.z);
+    var best = 9, bs = 0, bt = 0;
+    for (var k = 0; k < 3; k++) {
+      var ab = J[k + 1].clone().sub(J[k]), t = Math.max(0, Math.min(1, q.clone().sub(J[k]).dot(ab) / ab.lengthSq()));
+      var d = q.distanceTo(J[k].clone().add(ab.multiplyScalar(t))); if (d < best) { best = d; bs = k; bt = t; }
+    }
+    var gx = p.y > 1.33 ? ss(0.15, 0.18, q.x) : p.y > 1.06 ? ss(0.175, 0.195, q.x) : ss(0.217, 0.232, q.x);   // แขนแนบตัว → แยกด้วยแนวแกนแขน + ขอบด้านใน
+    var w = (1 - ss(0.05, 0.068, best)) * gx * (1 - ss(1.44, 1.48, p.y)), fo = bs === 0 ? ss(0.85, 1.0, bt) : 1;
+    var up = sg < 0 ? 1 : 3, o = i * 4;
+    si[o] = 0; sw[o] = 1 - w; si[o + 1] = up; sw[o + 1] = w * (1 - fo); si[o + 2] = up + 1; sw[o + 2] = w * fo;
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  var mat = src.material.clone(); mat.metalness = 0; mat.roughness = Math.max(0.45, mat.roughness);
+  if ('specularIntensity' in mat) mat.specularIntensity = 0.45;
+  if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = 0.2; }
+  var B = function (x, y, z, par) { var b = new THREE.Bone(); b.position.set(x, y, z); if (par) par.add(b); return b; };
+  var root = B(0, 0, 0), aL = B(-J[0].x, J[0].y, J[0].z, root), fL = B(-(J[1].x - J[0].x), J[1].y - J[0].y, J[1].z - J[0].z, aL);
+  var aR = B(J[0].x, J[0].y, J[0].z, root), fR = B(J[1].x - J[0].x, J[1].y - J[0].y, J[1].z - J[0].z, aR);
+  var mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(root); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton([root, aL, fL, aR, fR])); mesh.frustumCulled = false;
+  for (var c = grp.children.length - 1; c >= 0; c--) grp.remove(grp.children[c]);
+  grp.add(mesh);
+  var dAL = new THREE.Object3D(), dAR = new THREE.Object3D(), dFR = new THREE.Object3D(); dAR.rotation.z = 0.09;
+  Cine.orionArmL = dAL; Cine.orionArmR = dAR; Cine.orionForeR = dFR;
+  mesh.onBeforeRender = function () {
+    var k = FIG_ORION.reach;                                          // ไฟล์นี้แขนแนบเสื้อโค้ต → ขยับแขนแล้วผ้าฉีก จึงปิดไว้ (0) จนกว่าจะได้ไฟล์ท่า A-pose
+    aL.rotation.x = dAL.rotation.x * k; aR.rotation.x = dAR.rotation.x * k; aR.rotation.z = (dAR.rotation.z - 0.09) * k;
+    fR.rotation.x = dFR.rotation.x * k;
+    root.updateMatrixWorld(true); mesh.skeleton.update();               // ใช้ท่าใหม่ในเฟรมนี้เลย
+  };
+  return mesh;
+}
+(function () {
+  var busy = false;
+  setInterval(function () {
+    if (busy || window.FIG_ORION_OFF || !window.THREE || !THREE.GLTFLoader) return;
+    var C = window.Cine; if (!C || !C.orionGroup || C._orionFig) return;
+    busy = true; C._orionFig = 'loading';
+    figLoadGLB(FIG_ORION.base + FIG_ORION.file[figPickLod()], function (g) {
+      busy = false; if (!g) { C._orionFig = 'fail'; return; }
+      try { C._orionFig = figOrionAttach(C.orionGroup, g) ? true : 'fail'; } catch (e) { C._orionFig = 'fail'; console.warn('orion glb', e); }
+    });
+  }, 400);
+})();
+
+// =====================================================================
+// คัตซีนเปิด EP01: เงาลึกลับ (ช็อต shadow) และหุ่นยนต์ตาดับ (ช็อต vortex) ใช้โมเดลใหม่
+// เงาลึกลับ = รูปร่างแม็กซ์ทั้งตัวเป็นเงาดำล้วน (ไม่เห็นหน้า/สัญลักษณ์) · หุ่นยนต์ = เพอร์ซี่จอดับ ไม่มีไฟ
+// =====================================================================
+function figCineGeo(gltf) {
+  var src = null; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(function (m) { if (m.isMesh && !src) src = m; });
+  if (!src) return null;
+  var geo = src.geometry.clone(); geo.applyMatrix4(src.matrixWorld); geo.computeBoundingBox();
+  return { geo: geo, mat: src.material, bb: geo.boundingBox };
+}
+function figCineShadow(grp, gltf) {
+  var g = figCineGeo(gltf); if (!g) return false;
+  var bb = g.bb, s = 1.8 / (bb.max.y - bb.min.y);
+  g.geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); g.geo.scale(s, s, s);
+  var mesh = new THREE.Mesh(g.geo, new THREE.MeshBasicMaterial({ color: 0x05050A }));
+  for (var c = grp.children.length - 1; c >= 0; c--) grp.remove(grp.children[c]);
+  grp.add(mesh);
+  Cine.shadowCape = new THREE.Object3D();                             // วงรอบเดิมยังเขียนค่าได้ (เสื้อโค้ตอยู่ในตัวโมเดลแล้ว)
+  return true;
+}
+function figCineBot(piv, gltf) {
+  var g = figCineGeo(gltf); if (!g) return false;
+  var P = FIG_PERCY, s = P.height / P.H;                               // ใช้สัดส่วนเดียวกับเพอร์ซี่ในเกม (หัวอยู่ราว y = 0)
+  g.geo.applyMatrix4(new THREE.Matrix4().makeTranslation(0, P.bottom, -P.zc * s).multiply(new THREE.Matrix4().makeScale(s, s, s)));
+  g.geo.translate(0, 0.08, 0);
+  var mat = g.mat.clone(); mat.metalness = 0; mat.roughness = Math.max(0.45, mat.roughness);
+  if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = 0.12; }
+  var mesh = new THREE.Mesh(g.geo, mat);
+  for (var c = piv.children.length - 1; c >= 0; c--) piv.remove(piv.children[c]);
+  piv.add(mesh);
+  return true;
+}
+(function () {
+  var busy = 0;
+  setInterval(function () {
+    if (busy || !window.THREE || !THREE.GLTFLoader) return;
+    var C = window.Cine; if (!C || !C.group) return;
+    var lod = figPickLod();
+    if (C.shadowGroup && !C._shadowFig) {
+      busy++; C._shadowFig = 'loading';
+      figLoadGLB(FIG_MAX.base + FIG_MAX.file[lod === 'vr' ? 'vr' : 'low'], function (g) {
+        busy--; try { C._shadowFig = g && figCineShadow(C.shadowGroup, g) ? true : 'fail'; } catch (e) { C._shadowFig = 'fail'; console.warn('shadow glb', e); }
+      });
+    }
+    if (C.botPivot && !C._botFig) {
+      busy++; C._botFig = 'loading';
+      figLoadGLB(FIG_PERCY.base + FIG_PERCY.file[lod], function (g) {
+        busy--; try { C._botFig = g && figCineBot(C.botPivot, g) ? true : 'fail'; } catch (e) { C._botFig = 'fail'; console.warn('bot glb', e); }
+      });
+    }
+  }, 400);
+})();

@@ -623,7 +623,7 @@ function buildCinematic(o) {
   Cine.towerBeacon.position.set(0, 7.35, 0);
   Cine.towerBeacon.scale.set(8.5, 8.5, 1);
   towerGroup.add(Cine.towerBeacon);
-  core.add(towerGroup);
+  core.add(towerGroup); Cine.towerGroup = towerGroup;
 
   // ผลึกสมดุล 100 ชิ้นลอยวนเป็นวงแหวน 3 ชั้นรอบหอ (InstancedMesh = 1 draw call)
   var shardGeo = new THREE.OctahedronGeometry(0.13, 0);
@@ -1100,6 +1100,7 @@ function _smooth01(x) {
 function updateCinematic(t, dt, shot, k) {
   if (!Cine.group || shot === 'title') return;
   cineBackdropFor(shot);
+  if (shot === 'core-calm' || shot === 'core-shatter') cineTrailerCore(t, shot, k);
 
   var CZ = Cine.coreCenter.z;
 
@@ -1292,16 +1293,17 @@ function updateCinematic(t, dt, shot, k) {
 // ======================================================================================
 var CINE_BG = {
   // ชื่อ: [ไฟล์, ช็อต(Group), รัศมีจอโค้ง (m), สัดส่วนแนวขอบฟ้าจากด้านบนของภาพ (ให้อยู่ระดับสายตา)]
-  calm:    ['bg1', 'core',   28, 0.615],
+  calm:    ['tr_core.webp', 'core', 28, 0.40],    // ภาพเดียวกับตัวอย่าง (trailer): วงผลึก 100 ชิ้นเหนือเมืองลอยฟ้า
   lab:     ['bg2', 'lab',     6.5, 0.60],
-  shatter: ['bg3', 'core',   28, 0.63],
+  shatter: ['tr_red.webp',  'core', 28, 0.55],    // ตัวอย่าง: ฟ้าแดงหลังผลึกแตก
+  shdark:  ['tr_dark.webp', 'core', 27.5, 0.55],  // ตัวอย่าง: เมืองมืดลง (ค่อย ๆ ซ้อนทับช่วงท้าย)
   dark:    ['bg4', 'shadow', 20, 0.62],
   vortex:  ['bg5', 'vortex', 25, 0.40],
   earth:   ['bg6', 'title',  14, 0.66]
 };
 // 3 มิติที่ภาพวาดมาแทน (ซ่อนเมื่อภาพของช็อตนั้นโหลดสำเร็จ)
 var CINE_BG_REPLACES = {
-  calm:   function () { return [Cine.coreSky, Cine.coreStars, Cine.plazaFloor, Cine.cityMesh, Cine.windows, Cine.planetGroup, Cine.drones]; },
+  calm:   function () { return [Cine.coreSky, Cine.coreStars, Cine.plazaFloor, Cine.cityMesh, Cine.windows, Cine.planetGroup, Cine.drones, Cine.towerGroup, Cine.coreMist, Cine.alarmCone, Cine.alarmRing]; },
   lab:    function () { return [Cine.labShell, Cine.labFloor, Cine.labWin, Cine.labProps, Cine.labTube]; },
   dark:   function () { return [Cine.shSky, Cine.shGround, Cine.shRuins]; },
   vortex: function () { return [Cine.vxBg, Cine.vortexFar, Cine.vortexMid]; }
@@ -1321,7 +1323,7 @@ function buildCineBackdrops() {
     m.position.y = 1.2 + (d[3] - 0.5) * h;   // แนวขอบฟ้าในภาพตรงระดับสายตาผู้ชม
     m.renderOrder = -2; m.visible = false;
     Cine.shots[d[1]].add(m); Cine.bg[key] = m;
-    loader.load('assets/cine/' + d[0] + '.jpg', function (tex) {
+    loader.load('assets/cine/' + (d[0].indexOf('.') > 0 ? d[0] : d[0] + '.jpg'), function (tex) {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.RepeatWrapping; tex.repeat.x = -1;   // มองจากด้านในจอโค้ง ภาพจะกลับด้าน จึงพลิกกลับ
       tex.anisotropy = 4;
@@ -1336,4 +1338,62 @@ function buildCineBackdrops() {
 function cineBackdropFor(shot) {
   if (Cine.bg.calm && Cine.bg.calm.userData.ok) Cine.bg.calm.visible = shot === 'core-calm';
   if (Cine.bg.shatter && Cine.bg.shatter.userData.ok) Cine.bg.shatter.visible = shot === 'core-shatter';
+  if (Cine.bg.shdark && Cine.bg.shdark.userData.ok) Cine.bg.shdark.visible = shot === 'core-shatter';
+}
+// ===== ช่วงดาวร้อยละ / คืนผลึกแตก แบบเดียวกับตัวอย่าง (trailer) =====
+// ภาพเต็มจอซูมช้า ๆ (Ken Burns) + ประกายบนวงผลึกในภาพ · ผลึกแตก: ภาพเดิมสั่นแดง → แสงวาบ → ฟ้าแดง → ค่อย ๆ มืดลง
+var CINE_TR = { SPAN: Math.PI * 2 / 3, ring: { cx: 0.5, cy: 0.105, rx: 0.205, ry: 0.035 }, spark: null };
+function _cineKB(m, s, ox, oy) {                                      // ซูมภาพรอบจุด (ox, oy) ของภาพ · s = 1 คือเต็มภาพ
+  var tx = m && m.material.map; if (!tx) return;
+  tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
+  var gy = 1 - oy;
+  tx.repeat.set(-1 / s, 1 / s); tx.offset.set(ox * (1 - 1 / s) + 1 / s, gy * (1 - 1 / s));
+}
+function _cineImgToWorld(m, key, u, v, s, ox, oy, out) {              // ตำแหน่งบนภาพ (ภายใต้การซูม) → จุดบนจอโค้ง
+  var d = CINE_BG[key], R = d[2] * 0.97, h = d[2] * CINE_TR.SPAN / 1.5;
+  var ug = 1 - (ox + (u - ox) * s), vg = (1 - oy) + ((1 - v) - (1 - oy)) * s;
+  var th = Math.PI - CINE_TR.SPAN / 2 + ug * CINE_TR.SPAN;
+  out.set(R * Math.sin(th), m.position.y + (vg - 0.5) * h, R * Math.cos(th));
+}
+function _cineSparks() {
+  if (CINE_TR.spark || !Cine.shots.core || typeof dotTex !== 'function') return CINE_TR.spark;
+  var g = new THREE.Group(), L = [];
+  for (var i = 0; i < 46; i++) {
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color: i % 3 ? '#9FF6FF' : '#FFF3C4', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    sp.renderOrder = -1; g.add(sp); L.push({ s: sp, a: i / 46 * Math.PI * 2, ph: Math.random() * 6.28, sp: 1.5 + Math.random() * 2.5 });
+  }
+  var top = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color: '#E8FDFF', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  top.renderOrder = -1; g.add(top);
+  Cine.shots.core.add(g); CINE_TR.spark = { g: g, L: L, top: top };
+  return CINE_TR.spark;
+}
+var _cineTV = null;
+function cineTrailerCore(t, shot, k) {
+  var calm = Cine.bg.calm, red = Cine.bg.shatter, dk = Cine.bg.shdark;
+  if (!calm || !calm.userData.ok) return;                             // ภาพยังไม่มา → ใช้ฉาก 3 มิติเดิม
+  _cineTV = _cineTV || new THREE.Vector3();
+  var isSh = shot === 'core-shatter', burst = isSh ? Math.max(0, (k - 0.3) / 0.7) : 0, boom = isSh && k >= 0.3;
+  var sc = isSh ? 1.12 + Math.min(1, k / 0.3) * 0.05 : 1 + k * 0.12;    // ช่วงสงบซูมเข้าช้า ๆ · ก่อนแตกซูมต่ออีกนิด
+  var ten = isSh ? Math.min(1, k / 0.12) : 0, shake = isSh && !boom ? Math.sin(t * 38) * 0.003 * ten : 0;   // ตึงเครียดเร็ว ให้เห็นว่าไม่ใช่ยามสงบ
+  calm.visible = !boom; _cineKB(calm, sc, 0.5 + shake, 0.2);
+  calm.material.color.setRGB(1, 1 - 0.55 * ten * (0.65 + 0.35 * Math.sin(t * 6)), 1 - 0.5 * ten);
+  if (red && red.userData.ok) { red.visible = boom; _cineKB(red, 1.12 - burst * 0.12, 0.5, 0.4); }
+  if (dk && dk.userData.ok) {
+    var dop = boom ? Math.max(0, Math.min(1, (burst - 0.45) / 0.4)) : 0;
+    dk.visible = dop > 0; dk.material.opacity = dop; _cineKB(dk, 1 + burst * 0.08, 0.5, 0.55);
+  }
+  if (Cine.towerGroup) Cine.towerGroup.visible = false;
+  if (Cine.ring) Cine.ring.visible = boom;                            // ผลึก 3 มิติพุ่งออกมาตอนแตกเท่านั้น
+  if (Cine.trailPoints) Cine.trailPoints.visible = boom;
+  var S = _cineSparks(); if (!S) return;
+  S.g.visible = !boom;
+  var R = CINE_TR.ring, fade = 1 - ten * 0.6;
+  S.L.forEach(function (o, i) {
+    var a = o.a + t * 0.05, u = R.cx + Math.cos(a) * R.rx, v = R.cy + Math.sin(a) * R.ry;
+    _cineImgToWorld(calm, 'calm', u, v, sc, 0.5 + shake, 0.2, o.s.position);
+    var tw = Math.max(0, Math.sin(t * o.sp + o.ph)); o.s.material.opacity = tw * tw * 0.85 * fade;
+    o.s.scale.setScalar(0.35 + tw * 0.55);
+  });
+  _cineImgToWorld(calm, 'calm', 0.5, 0.06, sc, 0.5 + shake, 0.2, S.top.position);   // ผลึกใหญ่ตรงกลาง
+  S.top.material.opacity = (0.55 + Math.sin(t * 2.2) * 0.2) * fade; S.top.scale.setScalar(4.2 + Math.sin(t * 2.2) * 0.4);
 }
