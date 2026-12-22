@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  var EPOCH = '2026-12-21';
+  var EPOCH = '2026-12-22';
   try {
     if (localStorage.getItem('sq_epoch') === EPOCH) return;
     var drop = /^(sq_progress_|sq_assess_|sq_survey_done_|sq_room_open_|sq_challenge_)/, kill = ['sq_queue_v1', 'sq_survey_q', 'sq_who', 'sq_login_t', 'undefined'];
