@@ -1468,3 +1468,67 @@ function figZeroAttach(H, gltf) {
     });
   }, 500);
 })();
+
+// =====================================================================
+// ลุงโนวา (EP06) แบบโมเดล GLB · ไฟล์ปั้นมาในท่าถือเฟืองแล้ว → ผูกกระดูกแค่ ศีรษะ + แขนขวา (ถือเฟือง)
+// updateNova3D เดิมยังสั่ง r.head / r.armR / r.foreR / r.root ได้ → ส่งต่อไปที่กระดูก
+// =====================================================================
+var FIG_NOVA = {
+  base: '../hub/char/',
+  file: { ultra: 'nova_hi.glb', high: 'nova_hi.glb', medium: 'nova_hi.glb', vr: 'nova_vr.glb', low: 'nova_low.glb' },
+  height: 1.66,
+  // พิกัดเป็นสัดส่วนของความสูง (x: + = ซ้ายของภาพหน้าตรง)
+  arm: [[-0.10, 0.69], [-0.185, 0.585], [-0.16, 0.70], [-0.15, 0.80]], armR: [0.045, 0.065], shoulder: [-0.11, 0.69, 0.0],
+  neck: [0, 0.745, -0.01]
+};
+function figNovaAttach(r, gltf) {
+  var root = r.root, src = null;
+  gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(function (m) { if (m.isMesh && !src) src = m; });
+  if (!src) return false;
+  var F = FIG_NOVA, geo = src.geometry.clone(); geo.applyMatrix4(src.matrixWorld); geo.computeBoundingBox();
+  var bb = geo.boundingBox, hh = bb.max.y - bb.min.y;
+  geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); geo.scale(1 / hh, 1 / hh, 1 / hh);   // สัดส่วน 0..1
+  var pos = geo.attributes.position, n = pos.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  var ss = function (a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  var seg2 = function (px, py, a, b) { var dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy)); };
+  for (var i = 0; i < n; i++) {
+    var x = pos.getX(i), y = pos.getY(i), d = 9;
+    for (var k = 0; k < F.arm.length - 1; k++) d = Math.min(d, seg2(x, y, F.arm[k], F.arm[k + 1]));
+    var wa = (1 - ss(F.armR[0], F.armR[1], d)) * (1 - ss(-0.10, -0.08, x));
+    var wh = ss(0.74, 0.77, y) * (y < 0.80 ? 1 - ss(0.10, 0.13, Math.abs(x)) : 1) * (1 - wa);
+    si[i * 4] = 0; si[i * 4 + 1] = 1; si[i * 4 + 2] = 2; sw[i * 4] = 1 - wa - wh; sw[i * 4 + 1] = wh; sw[i * 4 + 2] = wa;
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  geo.scale(F.height, F.height, F.height);
+  var mat = src.material.clone(); mat.metalness = 0; mat.roughness = Math.max(0.45, mat.roughness);
+  if ('specularIntensity' in mat) mat.specularIntensity = 0.45;
+  if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = 0.2; }
+  var H = F.height, b0 = new THREE.Bone(), bH = new THREE.Bone(), bA = new THREE.Bone();
+  bH.position.set(F.neck[0] * H, F.neck[1] * H, F.neck[2] * H); bA.position.set(F.shoulder[0] * H, F.shoulder[1] * H, F.shoulder[2] * H);
+  b0.add(bH); b0.add(bA);
+  var mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(b0); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton([b0, bH, bA])); mesh.frustumCulled = false;
+  for (var c = root.children.length - 1; c >= 0; c--) root.remove(root.children[c]);
+  root.add(mesh);
+  // ตัวรับคำสั่งจาก updateNova3D (ไม่ได้อยู่ในฉาก)
+  var dH = new THREE.Object3D(), dA = new THREE.Object3D(), dF = new THREE.Object3D(), dL = new THREE.Object3D(), dG = new THREE.Object3D();
+  dA.rotation.x = -0.2; dF.rotation.x = -1.75;
+  r.head = dH; r.armR = dA; r.foreR = dF; r.armL = dL; r.gear = dG;
+  r.faceMat = { map: null, needsUpdate: false }; r.shut = false;
+  mesh.onBeforeRender = function () {
+    bH.rotation.set(dH.rotation.x, dH.rotation.y, dH.rotation.z);
+    bA.rotation.x = (dA.rotation.x + 0.2) * 0.9 + (dF.rotation.x + 1.75) * 0.35;   // ยกเฟืองขึ้นตอนพูด
+  };
+  return true;
+}
+(function () {
+  var busy = false;
+  setInterval(function () {
+    if (busy || window.FIG_NOVA_OFF || !window.THREE || !THREE.GLTFLoader) return;
+    var L = window.Lab; if (!L || !L.nova || L.nova._fig || !L.nova.rig || !L.nova.rig.root) return;
+    var N = L.nova; busy = true;
+    figLoadGLB(FIG_NOVA.base + FIG_NOVA.file[figPickLod()], function (g) {
+      busy = false; if (!g) { N._fig = 'fail'; return; }
+      try { if (figNovaAttach(N.rig, g)) N._fig = true; else N._fig = 'fail'; } catch (e) { N._fig = 'fail'; console.warn('nova glb', e); }
+    });
+  }, 500);
+})();
