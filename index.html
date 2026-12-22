@@ -126,6 +126,37 @@
                  background:rgba(0,0,0,.35); border:1px solid var(--line); border-radius:12px; padding:10px; }
   dialog .row { display:flex; gap:10px; margin-top:14px; justify-content:flex-end; }
   @media (max-width:640px) { header { padding-top:30px; } .ep { min-height:0; } main { grid-template-columns:1fr; } }
+  /* ===== การ์ดตอนแบบหมุนเลือก (แบบเลือกตัวละครในเกม) · กด "ดูทั้งหมด" เพื่อกลับเป็นตาราง ===== */
+  .deckbar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0 10px; }
+  .deckhint { color:var(--muted); font-size:14px; }
+  .deck { position:relative; }
+  .deck.cf { perspective:1400px; padding:6px 0 64px; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
+  .deck.cf img { -webkit-user-drag:none; user-drag:none; pointer-events:none; }
+  .deck.cf main { display:block; position:relative; height:var(--cardH,460px); padding:0; transform-style:preserve-3d; }
+  .deck.cf .ep { position:absolute; left:50%; top:0; width:var(--cardW,420px); margin-left:calc(var(--cardW,420px) / -2); min-height:0;
+                 transition:transform .55s cubic-bezier(.2,.8,.2,1), opacity .45s, box-shadow .4s, border-color .4s, filter .45s;
+                 -webkit-box-reflect:below 8px linear-gradient(transparent 72%, rgba(255,255,255,.16)); will-change:transform; }
+  .deck.cf .ep:not(.is-cur) { filter:brightness(.55) saturate(.8); cursor:pointer; }
+  .deck.cf .ep:not(.is-cur) .body { opacity:.5; }
+  .deck.cf .ep.is-cur { border-color:rgba(79,227,255,.9); box-shadow:0 0 0 1px rgba(79,227,255,.45), 0 0 46px rgba(79,227,255,.35), 0 24px 60px rgba(0,0,0,.5); }
+  .deck.cf .ep.is-cur.is-next { border-color:rgba(255,209,102,.95); box-shadow:0 0 0 1px rgba(255,209,102,.5), 0 0 50px rgba(255,190,90,.4), 0 24px 60px rgba(0,0,0,.5); }
+  .deck.cf a.ep:hover { transform:var(--t); }
+  .deck.cf .ep.pick { z-index:50 !important; animation:pick .5s ease forwards; }
+  .deck.cf .ep.pick::after { content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+                 background:radial-gradient(circle at 50% 40%, rgba(255,255,230,.95), rgba(255,220,120,.4) 35%, transparent 70%); animation:flash .5s ease forwards; }
+  @keyframes pick { 0% { transform:var(--t); } 35% { transform:var(--t) scale(1.06); } 100% { transform:translateZ(260px) scale(1.5); opacity:0; } }
+  @keyframes flash { 0% { opacity:0; } 30% { opacity:1; } 100% { opacity:0; } }
+  .dnav { display:none; }
+  .deck.cf .dnav { display:grid; place-items:center; position:absolute; top:calc(var(--cardH,460px) / 2 - 26px); z-index:60; width:52px; height:52px; border-radius:50%;
+                 font:600 34px/1 inherit; color:var(--text); background:rgba(7,11,31,.6); border:1px solid var(--line); cursor:pointer; padding-bottom:4px; }
+  .deck.cf .dnav.prev { left:4px; } .deck.cf .dnav.next { right:4px; }
+  .deck.cf .dnav:disabled { opacity:.25; cursor:default; }
+  .dots { display:none; }
+  .deck.cf .dots { display:flex; justify-content:center; gap:8px; position:absolute; left:0; right:0; bottom:18px; }
+  .dots i { width:9px; height:9px; border-radius:99px; background:rgba(255,255,255,.22); transition:all .3s; }
+  .dots i.done { background:rgba(91,227,168,.7); } .dots i.cur { width:26px; background:var(--cyan); }
+  @media (max-width:640px) { .deck.cf .dnav { display:none; } .deck.cf { padding-bottom:56px; } }
+  @media (prefers-reduced-motion:reduce) { .deck.cf .ep { -webkit-box-reflect:none; } }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -153,7 +184,13 @@
     </div>
   </section>
 
-  <main id="eps"></main>
+  <div class="deckbar"><span class="deckhint" id="deckHint">ปัดซ้าย–ขวา เพื่อเลือกภารกิจ</span><button class="btn ghost" id="btnDeck" type="button">ดูทั้งหมด</button></div>
+  <div class="deck" id="deck">
+    <button class="dnav prev" id="dPrev" type="button" aria-label="ตอนก่อนหน้า">‹</button>
+    <main id="eps"></main>
+    <button class="dnav next" id="dNext" type="button" aria-label="ตอนถัดไป">›</button>
+    <div class="dots" id="dots" aria-hidden="true"></div>
+  </div>
 </div>
 
 <footer>
@@ -236,6 +273,7 @@ function render(animate) {
     wasOpen[ep.id] = open;
   });
   $('eps').innerHTML = html;
+  deckAfterRender(nextId);
 
   var count = EPS.filter(function (e) { return passed[e.id]; }).length, bal = 0;
   try { bal = (JSON.parse(localStorage.getItem('sq_progress_' + SID) || '{}') || {}).balance || 0; } catch (e) {}
@@ -272,6 +310,77 @@ $('login').addEventListener('submit', function (e) {
   SID = sid; lookup();
 });
 
+// ===== การ์ดหมุนเลือกตอน =====
+var DECK = { mode: 'cf', cur: 0, n: 0, inited: false };
+try { DECK.mode = localStorage.getItem('sq_deck') || 'cf'; } catch (e) {}
+function deckCards() { return Array.prototype.slice.call($('eps').children); }
+function deckSize() {
+  var w = Math.min(420, Math.round(window.innerWidth * 0.74)), d = $('deck');
+  d.style.setProperty('--cardW', w + 'px');
+  var h = 0; deckCards().forEach(function (c) { h = Math.max(h, c.offsetHeight); }); d.style.setProperty('--cardH', (h || 440) + 'px');
+}
+function deckLayout() {
+  var cf = DECK.mode === 'cf', d = $('deck'), cards = deckCards(), narrow = window.innerWidth < 640;
+  d.classList.toggle('cf', cf); $('btnDeck').textContent = cf ? 'ดูทั้งหมด' : 'แบบหมุนเลือก';
+  $('deckHint').textContent = cf ? (narrow ? 'ปัดซ้าย–ขวา เพื่อเลือกภารกิจ' : 'ปัดหรือกดลูกศร เพื่อเลือกภารกิจ') : 'ทุกตอนของหน่วยที่ 5 ร้อยละ';
+  cards.forEach(function (c, i) {
+    if (!cf) { c.style.transform = ''; c.style.zIndex = ''; c.style.opacity = ''; c.style.removeProperty('--t'); c.classList.remove('is-cur'); c.removeAttribute('aria-hidden'); return; }
+    var k = i - DECK.cur, a = Math.abs(k), sx = narrow ? 70 : 64;
+    var t = 'translateX(' + (k * sx - Math.sign(k) * Math.max(0, a - 1) * (narrow ? 22 : 18)) + '%) translateZ(' + (-a * 150) + 'px) rotateY(' + (-Math.sign(k) * Math.min(a, 2) * 24) + 'deg) scale(' + (a ? 0.86 : 1) + ')';
+    c.style.setProperty('--t', t); c.style.transform = t; c.style.zIndex = 20 - a; c.style.opacity = a > 2 ? 0 : 1;
+    c.classList.toggle('is-cur', k === 0);
+    if (k === 0) c.removeAttribute('aria-hidden'); else c.setAttribute('aria-hidden', 'true');
+    c.tabIndex = k === 0 ? 0 : -1;
+  });
+  if (cf) deckSize();
+  $('dPrev').disabled = DECK.cur <= 0; $('dNext').disabled = DECK.cur >= cards.length - 1;
+  var passed = SQUnlock.passed(SID);
+  $('dots').innerHTML = EPS.map(function (ep, i) { return '<i class="' + (i === DECK.cur ? 'cur' : passed[ep.id] ? 'done' : '') + '"></i>'; }).join('');
+}
+function deckGo(i) { DECK.cur = Math.max(0, Math.min(deckCards().length - 1, i)); deckLayout(); }
+function deckAfterRender(nextId) {
+  if (!DECK.inited) {                                             // ครั้งแรก: หมุนไปที่ "ตอนต่อไป" ของนักเรียน
+    var idx = 0; EPS.forEach(function (ep, i) { if (ep.id === nextId) idx = i; });
+    DECK.cur = idx; DECK.inited = true;
+  } else if (nextId && DECK.followNext !== false) {
+    EPS.forEach(function (ep, i) { if (ep.id === nextId && DECK.lastNext !== nextId) DECK.cur = i; });
+  }
+  DECK.lastNext = nextId;
+  deckLayout();
+  var imgs = $('eps').querySelectorAll('img'); Array.prototype.forEach.call(imgs, function (im) { if (!im.complete) im.addEventListener('load', function () { if (DECK.mode === 'cf') deckSize(); }, { once: true }); });
+}
+$('btnDeck').onclick = function () { DECK.mode = DECK.mode === 'cf' ? 'grid' : 'cf'; try { localStorage.setItem('sq_deck', DECK.mode); } catch (e) {} deckLayout(); };
+$('dPrev').onclick = function () { deckGo(DECK.cur - 1); };
+$('dNext').onclick = function () { deckGo(DECK.cur + 1); };
+window.addEventListener('resize', function () { if (DECK.mode === 'cf') deckLayout(); });
+document.addEventListener('keydown', function (e) {
+  if (DECK.mode !== 'cf' || /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '') || document.querySelector('dialog[open]')) return;
+  if (e.key === 'ArrowLeft') { deckGo(DECK.cur - 1); e.preventDefault(); } else if (e.key === 'ArrowRight') { deckGo(DECK.cur + 1); e.preventDefault(); }
+});
+(function () {                                                    // ปัดด้วยนิ้ว / ลากเมาส์
+  var x0 = null, y0 = 0, moved = false;
+  $('deck').addEventListener('pointerdown', function (e) { if (DECK.mode !== 'cf') return; x0 = e.clientX; y0 = e.clientY; moved = false; });
+  $('deck').addEventListener('pointermove', function (e) { if (x0 !== null && Math.abs(e.clientX - x0) > 12 && Math.abs(e.clientX - x0) > Math.abs(e.clientY - y0)) moved = true; });
+  $('deck').addEventListener('pointerup', function (e) {
+    if (x0 === null) return; var dx = e.clientX - x0; x0 = null;
+    if (moved && Math.abs(dx) > 40) { DECK.swiped = Date.now(); deckGo(DECK.cur + (dx < 0 ? 1 : -1) * (Math.abs(dx) > 220 ? 2 : 1)); }
+  });
+  $('deck').addEventListener('pointercancel', function () { x0 = null; });
+  $('deck').addEventListener('dragstart', function (e) { if (DECK.mode === 'cf') e.preventDefault(); });
+})();
+$('eps').addEventListener('click', function (e) {                // ช่วงจับก่อน: การ์ดข้าง = หมุนมา · การ์ดกลางที่เปิดแล้ว = แสงวาบแล้วเข้าเล่น
+  if (DECK.mode !== 'cf') return;
+  var card = e.target.closest('.ep'); if (!card) return;
+  if (DECK.swiped && Date.now() - DECK.swiped < 350) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  var i = deckCards().indexOf(card);
+  if (i !== DECK.cur) { e.preventDefault(); e.stopImmediatePropagation(); deckGo(i); return; }
+  if (card.tagName === 'A' && !card.classList.contains('pick')) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    e.preventDefault(); e.stopImmediatePropagation(); card.classList.add('pick');
+    setTimeout(function () { location.href = card.getAttribute('href'); }, 480);
+  }
+}, true);
+window.addEventListener('pageshow', function () { deckCards().forEach(function (c) { c.classList.remove('pick'); }); });
 $('eps').addEventListener('click', function (e) {
   var card = e.target.closest('.ep');
   if (!card || card.tagName === 'A') return;
