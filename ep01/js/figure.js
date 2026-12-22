@@ -838,6 +838,17 @@ function figUpdate(rig, t, dt) {
     if (t > rig.nextBlink) { rig.blinkT = t; rig.nextBlink = t + 2.5 + Math.random() * 2.5; }
     rig.lids.visible = t - rig.blinkT < 0.12;
   }
+  var EW = null;
+  if (rig.glb && !rig.posing) {                                         // อารมณ์ตามบทพูด (ในเกม)
+    var cc0 = window.Cast && Cast[rig.kind];
+    EW = figEmoBlend(rig, cc0 ? cc0.name : '', dt);
+    if (cc0 && cc0.msg && performance.now() < cc0.msgUntil) { EW.happy = Math.max(EW.happy || 0, 0.8); }   // เชียร์
+  }
+  if (rig.faceDecal) {                                                 // GLB: ปากขยับตอนพูด (ในเกม = ตัวละครเป็นผู้พูด · โหมดจัดท่า = ท่าที่มี talk)
+    var cc = window.Cast && Cast[rig.kind];
+    var PW = rig.posing && rig.state && FIG_EMOS[{ happy: 'happy', surprised: 'surprised', concerned: 'worried', sad: 'sad', determined: 'determined', thinking: 'thinking' }[rig.state]] ? (function () { var o = {}; o[{ happy: 'happy', surprised: 'surprised', concerned: 'worried', sad: 'sad', determined: 'determined', thinking: 'thinking' }[rig.state]] = 1; return o; })() : null;
+    figMouthTick(rig, t, rig.posing ? !!(FIG_POSES[rig.state] || {}).talk : !!(cc && cc.speaking), dt, EW || PW || {});
+  }
   if (rig.posing) return figApplyPose(rig, t, dt);
   // โหมดในเกม: เกมคุมแขน ขา ศีรษะ · ชั้นนี้เพิ่มลมหายใจ ถ่ายน้ำหนัก ปากขยับตอนพูด และยิ้มตอนเชียร์
   var br = Math.sin(t * 1.6), sway = Math.sin(t * 0.55 + rig.phase);
@@ -845,6 +856,7 @@ function figUpdate(rig, t, dt) {
   var c = window.Cast && Cast[rig.kind], speaking = !!(c && c.speaking), cheer = !!(c && c.msg && performance.now() < c.msgUntil);
   var m = speaking ? (Math.sin(t * 13) * 0.5 + 0.5) * (Math.sin(t * 5.3) * 0.3 + 0.7) : 0;
   figFaceBlend(rig, { talkA: m * 0.85, talkO: speaking ? (1 - m) * 0.2 : 0, happy: cheer ? 1 : 0 }, dt);
+  if (EW) figEmoBodyApply(rig, EW, t);                                 // ท่าทางตามอารมณ์ (บวกทับท่าที่เกมสั่ง แล้วคืนค่าหลังวาด)
 }
 
 // =====================================================================
@@ -905,6 +917,7 @@ var FIG_GLB = {
       // ไฟล์ท่า A-pose (แขนกางราว 31°) → แยกแขนจากลำตัวได้สะอาด
       file: { ultra: 'lyra_home_hi.glb', high: 'lyra_home_hi.glb', medium: 'lyra_home_md.glb', vr: 'lyra_home_vr.glb', low: 'lyra_home_low.glb' },
       height: 1.32, lift: 0.2,
+      face: { mouth: [0, 1.006, 0.042, 0.03], eyes: [0.044, 1.0625, 0.038, 0.032], clean: true },   // ปากขยับตอนพูด + เปลือกตากะพริบ (ตำแหน่งวัดจากภาพหน้าตรง)
       // พิกัดตัวละคร (เมตร) หลังปรับสูง 1.32 · หน้า +z · วัดจากการตัดภาคตัดของโมเดล (ด้านขวา +x · ซ้ายสะท้อน)
       // วางเทียบบนภาพโมเดลจริง (หมุดตรวจสอบ): ไหล่ = รอยต่อแขนเสื้อ · ศอก = กลางแขนเสื้อที่ย่น · ข้อมือ = รอยต่อมือ
       joints: { spine: [0, 0.50, 0.02], head: [0, 0.925, -0.03], shoulder: [0.098, 0.877, 0.013], elbow: [0.186, 0.756, 0.02], wrist: [0.274, 0.624, 0.029], tip: [0.351, 0.525, 0.03], hip: [0.065, 0.45, 0.027] },
@@ -915,6 +928,7 @@ var FIG_GLB = {
       // ชุดผู้พิทักษ์ (แขนกางราว 20°) · ตรา % ในไฟล์ AI เพี้ยน → วางตราเรืองแสงทับที่หน้าอก
       file: { ultra: 'lyra_guardian_hi.glb', high: 'lyra_guardian_hi.glb', medium: 'lyra_guardian_md.glb', vr: 'lyra_guardian_vr.glb', low: 'lyra_guardian_low.glb' },
       height: 1.32, lift: 0.2,
+      face: { mouth: [0, 1.014, 0.052, 0.03], eyes: [0.042, 1.07, 0.04, 0.034], clean: true },
       joints: { spine: [0, 0.52, 0.035], head: [0, 0.925, -0.03], shoulder: [0.122, 0.872, 0.047], elbow: [0.163, 0.74, 0.05], wrist: [0.20, 0.60, 0.05], tip: [0.236, 0.488, 0.05], hip: [0.065, 0.45, 0.054] },
       arm: { mode: 'axis', r0: 0.045, r1: 0.066, soft: [0.003, 0.004], useNormal: true, torsoW: [[0.55, 0.15], [0.60, 0.138], [0.66, 0.131], [0.72, 0.132], [0.78, 0.125], [0.87, 0.10]] },   // แขนชิดตัว: เส้นแบ่งคม
       leg: { top: 0.445, blend: 0.04 },
@@ -926,6 +940,7 @@ var FIG_GLB = {
       // ไคชุดอยู่บ้าน (A-pose แขนสั้น) · ข้อต่อวางเทียบหมุดบนโมเดลจริง
       file: { ultra: 'kai_home_hi.glb', high: 'kai_home_hi.glb', medium: 'kai_home_md.glb', vr: 'kai_home_vr.glb', low: 'kai_home_low.glb' },
       height: 1.32, lift: 0.18,
+      face: { mouth: [0, 1.045, 0.085, 0.032], eyes: [0.049, 1.099, 0.046, 0.04], clean: true, smile: 1.4 },
       joints: { spine: [0, 0.50, -0.01], head: [0, 0.93, -0.02], shoulder: [0.131, 0.90, -0.02], elbow: [0.183, 0.762, 0.0], wrist: [0.256, 0.658, 0.02], tip: [0.357, 0.553, 0.02], hip: [0.065, 0.45, -0.01] },
       arm: { mode: 'axis', r0: 0.05, r1: 0.072, useNormal: true, torsoW: [[0.55, 0.152], [0.72, 0.15], [0.76, 0.142], [0.82, 0.128], [0.90, 0.11]] }, palmTwist: 1.3,
       leg: { top: 0.445, blend: 0.04 }
@@ -934,6 +949,7 @@ var FIG_GLB = {
       // ไคชุดผู้พิทักษ์ (A-pose แขนพอง ชิดตัว ~2 ซม.) · ตราในไฟล์ไม่ใช่ % → วางตราเรืองแสงทับ
       file: { ultra: 'kai_guardian_hi.glb', high: 'kai_guardian_hi.glb', medium: 'kai_guardian_md.glb', vr: 'kai_guardian_vr.glb', low: 'kai_guardian_low.glb' },
       height: 1.32, lift: 0.18,
+      face: { mouth: [0, 1.047, 0.058, 0.03], eyes: [0.043, 1.101, 0.042, 0.037], clean: true },
       joints: { spine: [0, 0.50, -0.02], head: [0, 0.925, -0.04], shoulder: [0.125, 0.885, -0.006], elbow: [0.185, 0.752, 0.005], wrist: [0.24, 0.648, 0.023], tip: [0.292, 0.531, 0.025], hip: [0.065, 0.45, 0.0] },
       arm: { mode: 'axis', r0: 0.055, r1: 0.08, soft: [0.003, 0.004], useNormal: true, torsoW: [[0.55, 0.15], [0.60, 0.148], [0.66, 0.138], [0.70, 0.134], [0.73, 0.134], [0.75, 0.122], [0.78, 0.106], [0.81, 0.098], [0.87, 0.10]] },
       leg: { top: 0.445, blend: 0.04 },
@@ -1051,6 +1067,254 @@ function figLoadGLB(url, cb) {
     undefined, function () { c.wait.forEach(function (f) { f(null); }); delete _figGlbCache[url]; });
 }
 // สลับเรขาคณิตของ rig เป็น GLB (กระดูกเดิม · เกมไม่ต้องรู้)
+
+// =====================================================================
+// ใบหน้าของโมเดล GLB: ปากขยับตอนพูด + เปลือกตากะพริบ
+// หน้าในไฟล์เป็นภาพวาดนิ่ง → วางแผ่นบาง ๆ แนบผิวหน้าจริง (ผูกกระดูกหัวเดียวกับตัว) วาดปาก/เปลือกตาสด ๆ บนผืนผ้าใบ
+// ตอนไม่พูด/ไม่กะพริบ ซ่อนแผ่นไว้ → เห็นหน้าเดิมจากไฟล์ทุกอย่าง
+// =====================================================================
+function figSkinSampler(map) {                                       // อ่านสีผิวจากภาพสีของโมเดล (ย่อเหลือ 256 พิกเซลครั้งเดียว)
+  var img = map && map.image; if (!img) return null;
+  try {
+    var c = document.createElement('canvas'); c.width = c.height = 256; var x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0, 256, 256); var d = x.getImageData(0, 0, 256, 256).data, flip = map.flipY;
+    return function (u, v) { var px = Math.max(0, Math.min(255, u * 256 | 0)), py = Math.max(0, Math.min(255, (flip ? 1 - v : v) * 256 | 0)), i = (py * 256 + px) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+  } catch (e) { return null; }
+}
+function figDecal(mesh, geo, mat, cx, cy, w, h, cvW, cvH, sample, ringFrom) {
+  var pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+  var idx = geo.index ? geo.index.array : null, tc = idx ? idx.length : pos.count, zMax = -9;
+  var inR = function (k) { var dx = (pos.getX(k) - cx) / (w / 2), dy = (pos.getY(k) - cy) / (h / 2); return dx * dx + dy * dy; };
+  for (var k = 0; k < pos.count; k++) if (inR(k) < 0.45 && nor.getZ(k) > 0.2) zMax = Math.max(zMax, pos.getZ(k));   // ความลึกวัดจากกลางแผ่น (ไม่เอาผมหน้าม้าที่ขอบ)
+  if (zMax < -8) return null;
+  var P = [], N = [], U = [], SI = [], SW = [], ring = [0, 0, 0, 0];
+  for (var f = 0; f < tc; f += 3) {
+    var t3 = idx ? [idx[f], idx[f + 1], idx[f + 2]] : [f, f + 1, f + 2], ok = true;
+    for (var q = 0; q < 3; q++) { var kk = t3[q]; if (inR(kk) > 1.4 || pos.getZ(kk) < zMax - 0.03 || nor.getZ(kk) < 0.05) { ok = false; break; } }
+    if (!ok) continue;
+    t3.forEach(function (kk) {
+      var o = 0.0007;
+      P.push(pos.getX(kk) + nor.getX(kk) * o, pos.getY(kk) + nor.getY(kk) * o, pos.getZ(kk) + nor.getZ(kk) * o);
+      N.push(nor.getX(kk), nor.getY(kk), nor.getZ(kk));
+      U.push((pos.getX(kk) - cx) / w + 0.5, (pos.getY(kk) - cy) / h + 0.5);
+      for (var j = 0; j < 4; j++) { SI.push(si.getComponent(kk, j)); SW.push(sw.getComponent(kk, j)); }
+      var r = inR(kk);
+      if (sample && uv && r > ringFrom && r < 1.35) { var c = sample(uv.getX(kk), uv.getY(kk)); ring[0] += c[0]; ring[1] += c[1]; ring[2] += c[2]; ring[3]++; }
+    });
+  }
+  if (!P.length) return null;
+  var g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
+  var cv = document.createElement('canvas'); cv.width = cvW; cv.height = cvH;
+  var tex = new THREE.CanvasTexture(cv); if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
+  var m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: mat.roughness, metalness: 0,
+    emissive: new THREE.Color(0xFFFFFF), emissiveMap: tex, emissiveIntensity: mat.emissiveIntensity || 0.2, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  var d = new THREE.SkinnedMesh(g, m); d.frustumCulled = false; d.renderOrder = 3;
+  d.bind(mesh.skeleton, mesh.bindMatrix);
+  var skin = ring[3] ? 'rgb(' + (ring[0] / ring[3] | 0) + ',' + (ring[1] / ring[3] | 0) + ',' + (ring[2] / ring[3] | 0) + ')' : '#E8B9A2';
+  return { mesh: d, cv: cv, ctx: cv.getContext('2d'), tex: tex, skin: skin, ring: ring };
+}
+function figFaceDecals(rig, mesh, geo, mat, F) {
+  var sample = figSkinSampler(mat.map), out = {};
+  var M = F.mouth, E = F.eyes;
+  // ปาก: แผ่นกว้างกว่าปากที่วาดไว้ 1.7 เท่า (ปิดปากเดิมให้มิดตอนอ้าปาก)
+  out.mouth = figDecal(mesh, geo, mat, M[0], M[1], M[2] * 1.7, M[3] * 1.9, 256, 160, sample, 0.55);
+  if (out.mouth) {
+    var mm = out.mouth; mm.w = M[2]; mm.mesh.visible = false; mm.mesh.name = 'fig_mouth'; rig.root.add(mm.mesh);
+    // สีริมฝีปาก: เข้มกว่าผิวไปทางชมพูอมแดง
+    var sc = mm.ring[3] ? [mm.ring[0] / mm.ring[3], mm.ring[1] / mm.ring[3], mm.ring[2] / mm.ring[3]] : [232, 185, 162];
+    mm.lip = 'rgb(' + (sc[0] * 0.8 | 0) + ',' + (sc[1] * 0.52 | 0) + ',' + (sc[2] * 0.52 | 0) + ')';
+    mm.lipSoft = 'rgba(' + (sc[0] * 0.92 | 0) + ',' + (sc[1] * 0.66 | 0) + ',' + (sc[2] * 0.66 | 0) + ',0.75)';
+    mm.clean = !!F.clean; mm.smile = F.smile || 1;
+    if (mm.clean) { mm.mesh.visible = true; figMouthDraw(mm, 0, 0); }
+  }
+  // เปลือกตา: แผ่นละข้าง แนบผิวตาจริง · ซ่อนไว้ แล้วแสดงตามจังหวะกะพริบของ rig.lids
+  out.lids = [];
+  [-1, 1].forEach(function (sg) {
+    var L = figDecal(mesh, geo, mat, sg * E[0], E[1], E[2] * 1.45, E[3] * 1.55, 128, 96, sample, 0.85);
+    if (!L) return;
+    var lidCol = L.skin;
+    if (out.mouth && out.mouth.ring[3]) { var rr = out.mouth.ring; lidCol = 'rgb(' + (rr[0] / rr[3] * 0.9 | 0) + ',' + (rr[1] / rr[3] * 0.86 | 0) + ',' + (rr[2] / rr[3] * 0.86 | 0) + ')'; }   // ผิวรอบตาเข้มกว่ารอบปากเล็กน้อย
+    L.lidCol = lidCol; L.sg = sg; figLidDraw(L, 1);
+    L.tex.needsUpdate = true; L.mesh.name = 'fig_lid'; L.mesh.visible = false; rig.root.add(L.mesh); out.lids.push(L);
+  });
+  rig.faceDecal = out;
+}
+// อ้าปาก 0..1 + รูปปาก (ow = ปากกลม 0..1)
+
+// เปลือกตาบนลดลงสัดส่วน f (1 = หลับตา) · ขอบล่างของเปลือกตามีเส้นขนตา
+function figLidDraw(L, f) {
+  f = Math.round(f * 10) / 10; if (L.f === f) return; L.f = f;
+  var c = L.ctx, W = 128, H = 96, ew = W / 1.45 * 0.5, eh = H / 1.55 * 0.5, rx = ew * 1.22, ry = eh * 1.25;
+  c.clearRect(0, 0, W, H);
+  var lg = c.createRadialGradient(0, 0, 0, 0, 0, 1); lg.addColorStop(0, L.lidCol); lg.addColorStop(0.9, L.lidCol); lg.addColorStop(1, 'rgba(0,0,0,0)');
+  var top = H / 2 - ry, edge = top + ry * 2 * Math.min(1, f * 0.55 + (f >= 1 ? 0.45 : 0));   // ขอบล่างเปลือกตา
+  c.save(); c.beginPath(); c.rect(0, 0, W, f >= 1 ? H : edge); c.clip();
+  c.translate(W / 2, H / 2); c.scale(rx, ry); c.fillStyle = lg; c.beginPath(); c.arc(0, 0, 1, 0, Math.PI * 2); c.fill(); c.restore();
+  c.strokeStyle = '#2A1B17'; c.lineWidth = 5; c.lineCap = 'round';
+  if (f >= 1) { c.beginPath(); c.ellipse(W / 2, H / 2 + eh * 0.05, ew * 0.95, eh * 0.42, 0, Math.PI * 0.08, Math.PI * 0.92); c.stroke(); }
+  else { c.beginPath(); c.moveTo(W / 2 - ew * 0.95, edge + 2); c.quadraticCurveTo(W / 2, edge - 4, W / 2 + ew * 0.95, edge + 2); c.stroke(); }
+  L.tex.needsUpdate = true;
+}
+function figMouthDraw(mm, open, ow, fe) {
+  fe = fe || FIG_EMO_FACE.neutral;
+  var key = (open * 12 | 0) + ':' + (ow * 4 | 0) + ':' + (fe.smile * 10 | 0) + ':' + (fe.wide * 10 | 0) + ':' + (fe.skew ? 1 : 0) + ':' + ((fe.rest || 0) * 10 | 0); if (key === mm.key) return; mm.key = key;
+  var c = mm.ctx, W = 256, H = 160; c.clearRect(0, 0, W, H);
+  if (!mm.clean) {                                                                    // ไฟล์ที่ยังมีปากวาดไว้: ปิดด้วยผิวขอบนุ่มก่อน
+    var g = c.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, W / 2);
+    g.addColorStop(0, mm.skin); g.addColorStop(0.62, mm.skin); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.save(); c.scale(1, H / W); c.fillStyle = g; c.fillRect(0, 0, W, W); c.restore();
+  }
+  open = Math.max(open, fe.rest || 0);                                               // ตกใจ: อ้าปากค้างเล็กน้อยแม้ไม่ได้พูด
+  var mw = W / 1.7 * 0.5 * (1 - ow * 0.45) * fe.wide, cy = H * 0.5, oh = H * (0.07 + open * 0.36);
+  var smile = fe.smile * (mm.smile || 1), sk = fe.skew ? 7 : 0;
+  var cL = cy - 3 - Math.max(0, smile - 1) * 4 + Math.max(0, -smile) * 9 - sk, cR = cy - 3 - Math.max(0, smile - 1) * 4 + Math.max(0, -smile) * 9 + sk;   // มุมปากซ้าย/ขวา
+  if (fe.round && open < 0.08) open = 0.12;
+  if (open < 0.08) {                                                                  // ปิดปาก: ยิ้ม / เส้นตรง / มุมปากตก ตามอารมณ์
+    var mid = cy + 10 * smile;
+    c.fillStyle = mm.lipSoft; c.beginPath();
+    c.moveTo(W / 2 - mw, cL); c.quadraticCurveTo(W / 2, mid, W / 2 + mw, cR);
+    c.quadraticCurveTo(W / 2, mid + 12, W / 2 - mw, cL); c.fill();
+    c.strokeStyle = mm.lip; c.lineWidth = 6; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(W / 2 - mw, cL); c.quadraticCurveTo(W / 2, mid, W / 2 + mw, cR); c.stroke();
+  } else {
+    var happyD = smile > 1.2, topY = happyD ? cy - oh * 0.3 : cy - oh * 0.55, botY = cy + oh * (1.25 + (happyD ? 0.25 : 0) - Math.max(0, -smile) * 0.35);
+    var cdl = cL - cy - oh * 0.25 + 3, cdr = cR - cy - oh * 0.25 + 3;
+    var path = function () {
+      c.beginPath(); c.moveTo(W / 2 - mw, cy + cdl); c.quadraticCurveTo(W / 2, topY, W / 2 + mw, cy + cdr);
+      c.quadraticCurveTo(W / 2, botY, W / 2 - mw, cy + cdl);
+    };
+    c.fillStyle = '#5B2328'; path(); c.fill();                                       // ช่องปาก
+    c.save(); path(); c.clip();
+    c.fillStyle = '#F4EEE8'; c.fillRect(W / 2 - mw, topY - 4, mw * 2, oh * (happyD ? 0.42 : 0.32));   // ฟันบน
+    c.fillStyle = '#D9727A'; c.beginPath(); c.ellipse(W / 2, cy + oh * 0.75, mw * 0.55, oh * 0.4, 0, 0, Math.PI * 2); c.fill();   // ลิ้น
+    c.restore();
+    c.strokeStyle = mm.lip; c.lineWidth = 5; c.lineJoin = 'round'; path(); c.stroke();
+  }
+  mm.tex.needsUpdate = true;
+}
+function figMouthTick(rig, t, talking, dt, W) {
+  W = W || {};
+  var fe = { smile: figEmoMix(W, FIG_EMO_FACE, 'smile', 1), wide: figEmoMix(W, FIG_EMO_FACE, 'wide', 1), skew: (W.thinking || 0) > 0.4,
+    round: (W.surprised || 0) > 0.4, rest: figEmoMix(W, FIG_EMO_FACE, 'rest', 0), openMul: figEmoMix(W, FIG_EMO_FACE, 'openMul', 1) };
+  var lidAmt = figEmoMix(W, FIG_EMO_FACE, 'lid', 0);
+  var fd = rig.faceDecal, blink = !!(rig.lids && rig.lids.visible);
+  if (fd && fd.lids) fd.lids.forEach(function (L) { var f = blink ? 1 : lidAmt; L.mesh.visible = f > 0.06; if (L.mesh.visible) figLidDraw(L, f); });
+  var mm = fd && fd.mouth; if (!mm) return;
+  rig._talkK = (rig._talkK || 0) + ((talking ? 1 : 0) - (rig._talkK || 0)) * Math.min(1, (dt || 0.016) * 10);
+  if (rig._talkK < 0.03) { rig._mouthOpen = 0; mm.mesh.visible = !!mm.clean || fe.rest > 0.05; if (mm.mesh.visible) figMouthDraw(mm, 0, 0, fe); return; }   // ไฟล์ที่ลบปากเดิมแล้ว: แสดงปากปิดตลอด
+  // จังหวะพยางค์: เปิด-ปิดไม่สม่ำเสมอแบบคนพูดจริง + บางพยางค์ปากกลม
+  var a = Math.sin(t * 10.7) * 0.55 + Math.sin(t * 16.3 + 1.3) * 0.3 + Math.sin(t * 4.1) * 0.25;
+  var open = Math.max(0, Math.min(1, (a + 0.15))) * rig._talkK, ow = Math.max(0, Math.sin(t * 2.3 + 0.7)) * 0.8;
+  open = Math.min(1, open * fe.openMul); if (fe.round) ow = Math.max(ow, 0.75);
+  rig._mouthOpen = open; mm.mesh.visible = true; figMouthDraw(mm, open, ow, fe);
+}
+
+
+// =====================================================================
+// อารมณ์ตามบทพูด: อ่านบทที่กำลังแสดง → อารมณ์ของผู้พูด (คนฟังตอบสนองตาม) → สีหน้า ปาก เปลือกตา ท่าทาง
+// บทใดอยากกำหนดเอง ใส่ช่องที่ 4 ของบท เช่น ['ไค', 'เฮ้ย!', null, 'surprised'] (หรือ ln.emo)
+// =====================================================================
+// ตัวจำแนกอารมณ์จากบทพูดภาษาไทย (คำสำคัญ + เครื่องหมาย) · คืนค่า: happy surprised worried sad determined thinking angry neutral
+function figEmotion(text, who) {
+  var t = String(text || '').replace(/\[\[[^\]]*\]\]/g, ' ').replace(/\\n/g, ' ');
+  var has = function (re) { return re.test(t); };
+  var sc = { happy: 0, surprised: 0, worried: 0, sad: 0, determined: 0, thinking: 0, angry: 0 };
+  if (has(/เย้|เยี่ยม|สุดยอด|เก่งมาก|เก่งจัง|ดีใจ|สำเร็จ|ถูกต้อง|ใช่แล้ว|ขอบคุณ|ขอบใจ|สนุก|ฮ่า|555|ยินดี|เจ๋ง|ว้าว|สวยจัง|สว่างแล้ว|ได้แล้ว|ทำได้|เปิดแล้ว|กลับมาแล้ว|ปลอดภัยแล้ว|แม่นมาก|ไม่เลว|ชนะ|เท่|ต้อนรับ|ประตูเปิด|เย่/)) sc.happy += 2;
+  if (has(/เฮ้ย|ห๊ะ|หา\?|อะไรนะ|จริงเหรอ|จริงหรอ|ไม่น่าเชื่อ|โอ้|เอ๊ะ|อ้าว|ตกใจ|ทันใดนั้น|ตื่นขึ้น|!\?|\?!|หายไป|แย่งไป|ขโมย/)) sc.surprised += 2;
+  if (has(/ระวัง|เตือนภัย|อันตราย|แย่แล้ว|เสียหาย|พัง|แตก|ดับ|มืด|เพี้ยน|ไม่ได้หรอก|ไม่พอ|หมด|กลัว|ช่วยด้วย|ด่วน|ผิด|ไม่ถูก|ติดอยู่|ถูกตัดขาด|เสี่ยง|ยังไม่/)) sc.worried += 2;
+  if (has(/เสียใจ|เศร้า|ร้องไห้|น่าสงสาร|ขอโทษ|ผิดหวัง|โดดเดี่ยว|คิดถึง/)) sc.sad += 3;
+  if (has(/ลุย|สู้|ไปกันเลย|ไปต่อกัน|พร้อม|ต้องช่วย|จะช่วย|ช่วยกัน|มาเถอะ|ภารกิจ|เราทำได้|ไม่ยอม|ต้องหยุด|จัดการ|เริ่มกันเลย/)) sc.determined += 2;
+  if (has(/\?|ยังไง|เท่าไร|เท่าไหร่|กี่|หรือเปล่า|ไหมนะ|สงสัย|อืม|ลองคิด|ลองดู|น่าจะ|คิดว่า|แปลว่า|หมายความว่า|ทำไม/)) sc.thinking += 1.5;
+  if (has(/ฮึ|หึ|ไม่มีทาง|โง่|เสียเวลา|อย่ามายุ่ง|ขวาง|หลอก|ของฉันคนเดียว|ฮ่าฮ่าฮ่า/)) sc.angry += 3;
+  if (has(/!/)) { sc.surprised += 0.4; sc.happy += 0.4; sc.determined += 0.3; }
+  if (has(/\.\.\.|…/)) { sc.thinking += 0.5; sc.worried += 0.4; }
+  if (has(/พักก่อน|คำถาม:/)) { sc.thinking += 2; sc.happy += 0.5; }
+  var best = 'neutral', bv = 1.2;
+  Object.keys(sc).forEach(function (k) { if (sc[k] > bv) { bv = sc[k]; best = k; } });
+  return best;
+}
+
+var FIG_EMOS = { happy: 1, surprised: 1, worried: 1, sad: 1, determined: 1, thinking: 1, angry: 1, neutral: 1 };
+var _figEmoCache = { key: '', who: '', emo: 'neutral' };
+function figDialogEmotion() {                                         // { who, emo } ของบทที่กำลังแสดง
+  try {
+    if (!window.S || S.mode !== 'dialog' || !S.dialog) return null;
+    var ln = S.dialog[S.di]; if (!ln) return null;
+    var key = (S.dialog.vkey || '') + ':' + S.di + ':' + ln[1];
+    if (key !== _figEmoCache.key) {
+      var tag = ln.emo || (FIG_EMOS[ln[3]] ? ln[3] : FIG_EMOS[ln[2]] ? ln[2] : null);
+      _figEmoCache = { key: key, who: ln[0], emo: tag || figEmotion(ln[1], ln[0]) };
+    }
+    return _figEmoCache;
+  } catch (e) { return null; }
+}
+function figEmoFor(name) {                                            // อารมณ์ของตัวละครชื่อนี้ (ผู้พูดเต็มที่ · คนฟังตอบสนองครึ่งหนึ่ง)
+  var d = figDialogEmotion(); if (!d) return { emo: 'neutral', k: 0, speaking: false };
+  if (d.who === name) return { emo: d.emo, k: 1, speaking: true };
+  var react = { happy: 'happy', surprised: 'surprised', worried: 'worried', sad: 'worried', angry: 'worried', determined: 'determined' }[d.emo];
+  return react ? { emo: react, k: 0.5, speaking: false } : { emo: 'neutral', k: 0, speaking: false };
+}
+// ท่าทางเสริมตามอารมณ์ (มุมเรเดียน บวกเพิ่มบนท่าที่เกมสั่ง)
+var FIG_EMO_BODY = {
+  happy:      { spine: [-0.03, 0, 0], head: [-0.04, 0, 0.06], armL: [0, 0, -0.18], armR: [0, 0, 0.12], bounce: 1 },
+  surprised:  { spine: [-0.05, 0, 0], head: [-0.13, 0, 0], armL: [-0.15, 0, -0.38], armR: [-0.15, 0, 0.3], foreL: [-0.45, 0, 0], foreR: [-0.2, 0, 0] },
+  worried:    { spine: [0.04, 0, 0], head: [0.09, 0, 0.1], armL: [-0.1, 0, 0.06], armR: [0, 0, -0.05], foreL: [-0.4, 0, 0] },
+  sad:        { spine: [0.07, 0, 0], head: [0.2, 0, 0.04], armL: [0, 0, 0.08], armR: [0, 0, -0.08] },
+  determined: { spine: [0.04, 0, 0], head: [0.04, 0, 0], armL: [-0.3, 0, -0.06], armR: [-0.1, 0, 0.04], foreL: [-0.9, 0, 0], foreR: [-0.3, 0, 0] },
+  thinking:   { spine: [0.01, 0, 0], head: [0.03, 0.1, 0.13], armL: [-0.55, 0, 0.12], foreL: [-1.7, 0, 0] },
+  angry:      { spine: [0.05, 0, 0], head: [0.06, 0, 0], armL: [-0.1, 0, -0.12], armR: [0, 0, 0.05], foreL: [-0.7, 0, 0], foreR: [-0.3, 0, 0] },
+  neutral:    {}
+};
+// ปาก/เปลือกตาตามอารมณ์: smile = ยิ้ม (+) หรือมุมปากตก (−) · wide = ความกว้าง · lid = เปลือกตาบนลดลง (0..1)
+var FIG_EMO_FACE = {
+  happy:      { smile: 1.7, wide: 1.15, lid: 0.18, openMul: 1.1 },
+  surprised:  { smile: 0, wide: 0.75, lid: 0, round: 1, openMul: 1.35, rest: 0.35 },
+  worried:    { smile: -0.8, wide: 0.85, lid: 0.12, openMul: 0.75 },
+  sad:        { smile: -1.3, wide: 0.8, lid: 0.32, openMul: 0.6 },
+  determined: { smile: 0.25, wide: 1.0, lid: 0.22, openMul: 0.95 },
+  thinking:   { smile: 0.4, wide: 0.85, lid: 0.12, skew: 1, openMul: 0.8 },
+  angry:      { smile: -0.9, wide: 0.95, lid: 0.3, openMul: 0.9 },
+  neutral:    { smile: 1, wide: 1, lid: 0, openMul: 1 }
+};
+function figEmoBlend(rig, name, dt) {                                 // ค่าอารมณ์แบบนุ่มนวล (ไม่กระตุกตอนเปลี่ยนบท)
+  var cur = rig._emoW = rig._emoW || {}, e = figEmoFor(name), k = Math.min(1, (dt || 0.016) * 4);
+  Object.keys(FIG_EMOS).forEach(function (m) { cur[m] = (cur[m] || 0) + (((m === e.emo ? e.k : 0)) - (cur[m] || 0)) * k; });
+  rig._emo = e; return cur;
+}
+function figEmoMix(W, table, field, def) {                            // ผสมค่าตามน้ำหนักอารมณ์
+  var v = def, tot = 0; Object.keys(W).forEach(function (m) { var x = table[m] && table[m][field]; if (x !== undefined && W[m] > 0.001) { v += (x - def) * W[m]; tot += W[m]; } });
+  return v;
+}
+function figEmoBodyApply(rig, W, t) {                                 // บวกท่าทาง แล้วคืนค่าหลังวาด (ไม่ไปรบกวนค่าที่เกมคุม)
+  var B = rig.bones, off = rig._emoOff = [];
+  var add = function (bone, v) {
+    if (!B[bone] || !v) return; var r = B[bone].rotation; r.x += v[0]; r.y += v[1]; r.z += v[2]; off.push([B[bone], v]);
+  };
+  ['spine', 'head', 'armL', 'armR', 'foreL', 'foreR'].forEach(function (bn) {
+    var v = [0, 0, 0], any = false;
+    Object.keys(W).forEach(function (m) { var o = FIG_EMO_BODY[m] && FIG_EMO_BODY[m][bn]; if (o && W[m] > 0.001) { any = true; v[0] += o[0] * W[m]; v[1] += o[1] * W[m]; v[2] += o[2] * W[m]; } });
+    if (bn === 'head' && W.happy > 0.01) v[2] += Math.sin(t * 2.6) * 0.04 * W.happy;      // ดีใจ: เอียงหัวโยกเบา ๆ
+    if (bn === 'head' && rig._mouthOpen) v[0] += rig._mouthOpen * 0.035;                  // พยักตามพยางค์
+    if (any || v[0] || v[2]) add(bn, v);
+  });
+  if (off.length) { rig.root.updateMatrixWorld(true); if (rig.mesh.skeleton) rig.mesh.skeleton.update(); }
+  if (!rig.mesh._emoAfter) {
+    rig.mesh._emoAfter = true;
+    rig.mesh.onAfterRender = function () { (rig._emoOff || []).forEach(function (p) { var r = p[0].rotation; r.x -= p[1][0]; r.y -= p[1][1]; r.z -= p[1][2]; }); rig._emoOff = []; };
+  }
+}
+
+
+// ศีรษะตามอารมณ์ (ตัวละครที่ผูกแค่กระดูกหัว: ลุงโนวา ป้าเวก้า)
+function figEmoHead(st, name, dt, t) {
+  var W = figEmoBlend(st, name, dt), v = [0, 0, 0];
+  Object.keys(W).forEach(function (m) { var o = FIG_EMO_BODY[m] && FIG_EMO_BODY[m].head; if (o && W[m] > 0.001) { v[0] += o[0] * W[m]; v[1] += o[1] * W[m]; v[2] += o[2] * W[m]; } });
+  if (W.happy > 0.01) v[2] += Math.sin(t * 2.6) * 0.04 * W.happy;
+  return v;
+}
 function figAttachGLB(rig, cfg, gltf) {
   var src = null; gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse(function (o) { if (o.isMesh && !src) src = o; });
@@ -1122,6 +1386,7 @@ function figAttachGLB(rig, cfg, gltf) {
   b.spine.children.slice().forEach(function (c) { if (c.name === 'fig_badge' || c.name === 'fig_tube') b.spine.remove(c); });
   rig.lids.children.slice().forEach(function (c) { rig.lids.remove(c); });   // ยังไม่มีเปลือกตาสำหรับ GLB
   rig.face = null; rig.eyes = []; rig.mesh = mesh; rig.glb = true;
+  if (cfg.face) { try { figFaceDecals(rig, mesh, geo, mat, cfg.face); } catch (e) { console.warn('[figure] face decals', e); } }
   if (cfg.badge) {   // ตรา % เรืองแสงที่ถูกต้อง แนบกระดูกลำตัว (ตามการหายใจ/เอนตัว)
     var P = FIG_CFG[rig.kind], S = FIG_CFG.suit;
     var back = canvasTex('figBadgeBack_' + P.accent, 128, 128, function (c) {   // แผ่นผ้าสีชุดขอบนุ่ม ปิดตราเดิมที่เพี้ยน
@@ -1170,7 +1435,7 @@ function figPercyFace() {
   var tex = new THREE.CanvasTexture(cv); if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
   var F = { cv: cv, ctx: cv.getContext('2d'), tex: tex, col: '#00E5FF', expr: 'normal', key: '', blinkAt: 1.5, talk: 0, lineKey: '', lineT: -9 };
   F.draw = function (open, mouth, t) {
-    var c = F.ctx, W = 512, H = 352, ex = F.expr, col = F.col;
+    var c = F.ctx, W = 512, H = 352, ex = F.show || F.expr, col = F.col;
     var key = ex + col + (open * 10 | 0) + (mouth * 6 | 0) + (ex === 'glitch' ? (t * 14 | 0) : '');
     if (key === F.key) return; F.key = key;
     c.clearRect(0, 0, W, H);
@@ -1187,6 +1452,14 @@ function figPercyFace() {
     function oval(x, s) { c.beginPath(); c.ellipse(x, ey, rx, Math.max(5, ry * s), 0, 0, Math.PI * 2); c.fill(); }
     function arc(x, y, r, a0, a1, w) { c.lineWidth = w; c.beginPath(); c.arc(x, y, r, a0, a1); c.stroke(); }
     if (ex === 'happy') { arc(L, ey + 22, 34, Math.PI * 1.12, Math.PI * 1.88, 14); arc(R, ey + 22, 34, Math.PI * 1.12, Math.PI * 1.88, 14); }
+    else if (ex === 'surprised') { c.beginPath(); c.ellipse(L, ey, 36 * open + 4, 64 * open + 4, 0, 0, Math.PI * 2); c.fill(); c.beginPath(); c.ellipse(R, ey, 36 * open + 4, 64 * open + 4, 0, 0, Math.PI * 2); c.fill(); }
+    else if (ex === 'worried') {                                      // ตาเล็กลง + คิ้วเอียงขึ้นตรงกลาง
+      oval(L, open * 0.85); oval(R, open * 0.85); c.lineWidth = 10;
+      c.beginPath(); c.moveTo(L - 36, ey - 62); c.lineTo(L + 30, ey - 78); c.stroke(); c.beginPath(); c.moveTo(R + 36, ey - 62); c.lineTo(R - 30, ey - 78); c.stroke();
+    } else if (ex === 'determined') {                                 // ตาครึ่งบนแบน + คิ้วเฉียงลง มุ่งมั่น
+      c.save(); c.beginPath(); c.rect(0, ey - ry * 0.45, W, H); c.clip(); oval(L, open); oval(R, open); c.restore();
+      c.lineWidth = 10; c.beginPath(); c.moveTo(L - 34, ey - 66); c.lineTo(L + 32, ey - 54); c.stroke(); c.beginPath(); c.moveTo(R + 34, ey - 66); c.lineTo(R - 32, ey - 54); c.stroke();
+    }
     else if (ex === 'thinking') {
       c.lineWidth = 14; c.beginPath(); c.moveTo(L - 34, ey - 8); c.lineTo(L + 32, ey + 10); c.stroke();
       arc(R, ey + 26, 32, Math.PI * 1.15, Math.PI * 1.85, 13); arc(R + 44, ey - 48, 13, Math.PI * 1.0, Math.PI * 1.7, 8);
@@ -1196,6 +1469,9 @@ function figPercyFace() {
     var my = sy + 0.72 * sh, mx = W / 2;
     if (mouth > 0.05) { c.beginPath(); c.ellipse(mx, my, 26 + mouth * 6, 5 + mouth * 20, 0, 0, Math.PI * 2); c.fill(); }
     else if (ex === 'thinking') arc(mx, my + 28, 30, Math.PI * 1.22, Math.PI * 1.78, 12);
+    else if (ex === 'worried') arc(mx, my + 34, 30, Math.PI * 1.25, Math.PI * 1.75, 12);
+    else if (ex === 'surprised') { c.lineWidth = 12; c.beginPath(); c.ellipse(mx, my - 4, 18, 22, 0, 0, Math.PI * 2); c.stroke(); }
+    else if (ex === 'determined') { c.lineWidth = 12; c.beginPath(); c.moveTo(mx - 30, my - 6); c.quadraticCurveTo(mx, my + 4, mx + 30, my - 6); c.stroke(); }
     else if (ex === 'glitch') { c.lineWidth = 12; c.beginPath(); c.moveTo(mx - 30, my); c.lineTo(mx + 30, my); c.stroke(); }
     else arc(mx, my - 26, ex === 'happy' ? 46 : 40, Math.PI * 0.22, Math.PI * 0.78, 13);
     if (ex === 'glitch') {
@@ -1216,6 +1492,12 @@ function figPercyFace() {
       } else F.lineKey = '';
     } catch (e) {}
     var mouth = talking ? Math.max(0, Math.sin(t * 13) * 0.6 + Math.sin(t * 7.3) * 0.4) : 0;
+    // สีหน้าตามบทพูด (ไม่ทับจอดับ/สัญญาณรบกวน หรือสีหน้าที่เกมสั่งเอง)
+    F.show = null;
+    if (F.expr === 'normal' && typeof figEmoFor === 'function') {
+      var e = figEmoFor('เพอร์ซี่'), map = { happy: 'happy', thinking: 'thinking', worried: 'worried', sad: 'worried', angry: 'worried', surprised: 'surprised', determined: 'determined' };
+      if (e.k >= 0.5 && map[e.emo]) F.show = map[e.emo];
+    }
     F.draw(1 - bl, mouth, t);
   };
   return F;
@@ -1282,6 +1564,7 @@ function figPercyAttach(o, gltf) {
     face.expr = h === '#141c44' ? 'off' : h === '#ff4bb4' ? 'glitch' : (face.expr === 'off' || face.expr === 'glitch') ? 'normal' : face.expr;
   } } } });
   window.percyFace = function (expr, col) { face.expr = expr || 'normal'; if (col) face.col = col; };   // normal · happy · thinking · glitch · off
+  window.__percyFaceObj = face;
   body.onBeforeRender = function () {
     bL.rotation.z = drv[0].rotation.z + 0.5; bR.rotation.z = drv[1].rotation.z - 0.5;
     face.update(performance.now() / 1000);
@@ -1514,9 +1797,12 @@ function figNovaAttach(r, gltf) {
   dA.rotation.x = -0.2; dF.rotation.x = -1.75;
   r.head = dH; r.armR = dA; r.foreR = dF; r.armL = dL; r.gear = dG;
   r.faceMat = { map: null, needsUpdate: false }; r.shut = false;
+  var emoN = {};
   mesh.onBeforeRender = function () {
-    bH.rotation.set(dH.rotation.x, dH.rotation.y, dH.rotation.z);
-    bA.rotation.x = (dA.rotation.x + 0.2) * 0.9 + (dF.rotation.x + 1.75) * 0.35;   // ยกเฟืองขึ้นตอนพูด
+    var now = performance.now() / 1000, eh = figEmoHead(emoN, 'ลุงโนวา', Math.min(0.1, now - (emoN.t || now)), now); emoN.t = now;
+    bH.rotation.set(dH.rotation.x + eh[0], dH.rotation.y + eh[1], dH.rotation.z + eh[2]);
+    bA.rotation.x = (dA.rotation.x + 0.2) * 0.9 + (dF.rotation.x + 1.75) * 0.35 - (emoN._emoW && emoN._emoW.happy || 0) * 0.15;   // ยกเฟืองขึ้นตอนพูด (ดีใจ = ชูสูงขึ้น)
+    mesh.skeleton.bones.forEach(function (b) { b.updateMatrixWorld(true); }); mesh.skeleton.update();
   };
   return true;
 }
@@ -1563,14 +1849,16 @@ function figVegaAttach(G, gltf) {
   var mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(b0); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton([b0, bH])); mesh.frustumCulled = false;
   var root = new THREE.Group(); root.position.set(F.pos[0], F.pos[1], F.pos[2]); root.rotation.y = Math.atan2(-F.pos[0], -F.pos[2]) - 0.15;
   root.add(mesh); G.add(root);
-  var tv = 0, last = performance.now();
+  var tv = 0, last = performance.now(), emoV = {};
   mesh.onBeforeRender = function () {
     var now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), t = now / 1000; last = now;
     var talk = false; try { talk = window.S && S.mode === 'dialog' && Cast.speaker === 'ป้าเวก้า'; } catch (e) {}
     tv += ((talk ? 1 : 0) - tv) * Math.min(1, dt * 5);
     var br = Math.sin(t * 1.5);
     mesh.scale.y = 1 + br * 0.004; mesh.rotation.z = tv * Math.sin(t * 2.1) * 0.025;
-    bH.rotation.set(Math.sin(t * 0.7) * 0.03 + tv * (Math.sin(t * 7.2) * 0.05 - 0.03), Math.sin(t * 0.45) * 0.09 + tv * Math.sin(t * 2.4) * 0.07, tv * Math.sin(t * 3.0) * 0.04);
+    var eh = figEmoHead(emoV, 'ป้าเวก้า', dt, t);
+    bH.rotation.set(Math.sin(t * 0.7) * 0.03 + tv * (Math.sin(t * 7.2) * 0.05 - 0.03) + eh[0], Math.sin(t * 0.45) * 0.09 + tv * Math.sin(t * 2.4) * 0.07 + eh[1], tv * Math.sin(t * 3.0) * 0.04 + eh[2]);
+    b0.updateMatrixWorld(true); mesh.skeleton.update();
   };
   return root;
 }
