@@ -134,13 +134,16 @@
   .deck.cf img { -webkit-user-drag:none; user-drag:none; pointer-events:none; }
   .deck.cf main { display:block; position:relative; height:var(--cardH,460px); padding:0; transform-style:preserve-3d; }
   .deck.cf .ep { position:absolute; left:50%; top:0; width:var(--cardW,420px); margin-left:calc(var(--cardW,420px) / -2); min-height:0;
-                 transition:transform .55s cubic-bezier(.2,.8,.2,1), opacity .45s, box-shadow .4s, border-color .4s, filter .45s;
-                 -webkit-box-reflect:below 8px linear-gradient(transparent 72%, rgba(255,255,255,.16)); will-change:transform; }
-  .deck.cf .ep:not(.is-cur) { filter:brightness(.55) saturate(.8); cursor:pointer; }
-  .deck.cf .ep:not(.is-cur) .body { opacity:.5; }
+                 backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(16,22,58,.94);   /* ไม่เบลอฉากหลังทีละใบ → ลื่นขึ้นมาก */
+                 transition:transform .38s cubic-bezier(.22,.9,.3,1), opacity .3s, box-shadow .3s, border-color .3s; will-change:transform, opacity; }
+  .deck.cf.dragging .ep { transition:none; }
+  .deck.cf .ep::before { content:""; position:absolute; inset:0; z-index:3; border-radius:inherit; background:#070b1f; opacity:var(--dim,0); pointer-events:none; }
+  .deck.cf .ep:not(.is-cur) { cursor:pointer; }
+  .deck.cf .ep.is-cur { -webkit-box-reflect:below 8px linear-gradient(transparent 72%, rgba(255,255,255,.16)); }
   .deck.cf .ep.is-cur { border-color:rgba(79,227,255,.9); box-shadow:0 0 0 1px rgba(79,227,255,.45), 0 0 46px rgba(79,227,255,.35), 0 24px 60px rgba(0,0,0,.5); }
   .deck.cf .ep.is-cur.is-next { border-color:rgba(255,209,102,.95); box-shadow:0 0 0 1px rgba(255,209,102,.5), 0 0 50px rgba(255,190,90,.4), 0 24px 60px rgba(0,0,0,.5); }
   .deck.cf a.ep:hover { transform:var(--t); }
+  .deck.cf .ep.far { visibility:hidden; }
   .deck.cf .ep.pick { z-index:50 !important; animation:pick .5s ease forwards; }
   .deck.cf .ep.pick::after { content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
                  background:radial-gradient(circle at 50% 40%, rgba(255,255,230,.95), rgba(255,220,120,.4) 35%, transparent 70%); animation:flash .5s ease forwards; }
@@ -325,14 +328,15 @@ function deckLayout() {
   $('deckHint').textContent = cf ? (narrow ? 'ปัดซ้าย–ขวา เพื่อเลือกภารกิจ' : 'ปัดหรือกดลูกศร เพื่อเลือกภารกิจ') : 'ทุกตอนของหน่วยที่ 5 ร้อยละ';
   cards.forEach(function (c, i) {
     if (!cf) { c.style.transform = ''; c.style.zIndex = ''; c.style.opacity = ''; c.style.removeProperty('--t'); c.classList.remove('is-cur'); c.removeAttribute('aria-hidden'); return; }
-    var k = i - DECK.cur, a = Math.abs(k), sx = narrow ? 70 : 64;
-    var t = 'translateX(' + (k * sx - Math.sign(k) * Math.max(0, a - 1) * (narrow ? 22 : 18)) + '%) translateZ(' + (-a * 150) + 'px) rotateY(' + (-Math.sign(k) * Math.min(a, 2) * 24) + 'deg) scale(' + (a ? 0.86 : 1) + ')';
-    c.style.setProperty('--t', t); c.style.transform = t; c.style.zIndex = 20 - a; c.style.opacity = a > 2 ? 0 : 1;
-    c.classList.toggle('is-cur', k === 0);
-    if (k === 0) c.removeAttribute('aria-hidden'); else c.setAttribute('aria-hidden', 'true');
-    c.tabIndex = k === 0 ? 0 : -1;
+    var pos = DECK.pos != null ? DECK.pos : DECK.cur, k = i - pos, a = Math.abs(k), sg = k < 0 ? -1 : 1, sx = narrow ? 70 : 64;
+    var t = 'translateX(' + (k * sx - sg * Math.max(0, a - 1) * (narrow ? 22 : 18)) + '%) translateZ(' + (-Math.min(a, 3) * 150) + 'px) rotateY(' + (-sg * Math.min(a, 1) * 26) + 'deg) scale(' + (1 - Math.min(a, 1) * 0.14) + ')';
+    c.style.setProperty('--t', t); c.style.transform = t; c.style.zIndex = 20 - Math.round(a * 2); c.style.opacity = a > 2.2 ? Math.max(0, 3 - a) : 1;
+    c.style.setProperty('--dim', Math.min(a, 1.6) * 0.32); c.classList.toggle('far', a > 3);
+    var isCur = i === DECK.cur; c.classList.toggle('is-cur', isCur && DECK.pos == null);
+    if (isCur) c.removeAttribute('aria-hidden'); else c.setAttribute('aria-hidden', 'true');
+    c.tabIndex = isCur ? 0 : -1;
   });
-  if (cf) deckSize();
+  if (cf && DECK.pos == null) deckSize();
   $('dPrev').disabled = DECK.cur <= 0; $('dNext').disabled = DECK.cur >= cards.length - 1;
   var passed = SQUnlock.passed(SID);
   $('dots').innerHTML = EPS.map(function (ep, i) { return '<i class="' + (i === DECK.cur ? 'cur' : passed[ep.id] ? 'done' : '') + '"></i>'; }).join('');
@@ -357,15 +361,37 @@ document.addEventListener('keydown', function (e) {
   if (DECK.mode !== 'cf' || /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '') || document.querySelector('dialog[open]')) return;
   if (e.key === 'ArrowLeft') { deckGo(DECK.cur - 1); e.preventDefault(); } else if (e.key === 'ArrowRight') { deckGo(DECK.cur + 1); e.preventDefault(); }
 });
-(function () {                                                    // ปัดด้วยนิ้ว / ลากเมาส์
-  var x0 = null, y0 = 0, moved = false;
-  $('deck').addEventListener('pointerdown', function (e) { if (DECK.mode !== 'cf') return; x0 = e.clientX; y0 = e.clientY; moved = false; });
-  $('deck').addEventListener('pointermove', function (e) { if (x0 !== null && Math.abs(e.clientX - x0) > 12 && Math.abs(e.clientX - x0) > Math.abs(e.clientY - y0)) moved = true; });
-  $('deck').addEventListener('pointerup', function (e) {
-    if (x0 === null) return; var dx = e.clientX - x0; x0 = null;
-    if (moved && Math.abs(dx) > 40) { DECK.swiped = Date.now(); deckGo(DECK.cur + (dx < 0 ? 1 : -1) * (Math.abs(dx) > 220 ? 2 : 1)); }
+(function () {                                                    // ปัดด้วยนิ้ว: การ์ดเลื่อนตามนิ้วทันที แล้วดีดเข้าใบที่ใกล้ที่สุด (ปัดเร็ว = ไปต่ออีกใบ)
+  var x0 = null, y0 = 0, moved = false, base = 0, lastX = 0, lastT = 0, vel = 0, raf = 0, step = 1, d = $('deck');
+  function cardStep() { var c = deckCards()[DECK.cur]; return (c ? c.offsetWidth : 300) * (window.innerWidth < 640 ? 0.7 : 0.64); }
+  d.addEventListener('pointerdown', function (e) {
+    if (DECK.mode !== 'cf' || e.target.closest('.dnav') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    x0 = lastX = e.clientX; y0 = e.clientY; lastT = performance.now(); vel = 0; moved = false; base = DECK.cur; step = cardStep();
   });
-  $('deck').addEventListener('pointercancel', function () { x0 = null; });
+  d.addEventListener('pointermove', function (e) {
+    if (x0 === null) return;
+    var dx = e.clientX - x0;
+    if (!moved) {
+      if (Math.abs(dx) < 8) return;
+      if (Math.abs(e.clientY - y0) > Math.abs(dx)) { x0 = null; return; }   // เลื่อนหน้าขึ้นลง ไม่ใช่ปัดการ์ด
+      moved = true; d.classList.add('dragging'); try { d.setPointerCapture(e.pointerId); } catch (er) {}
+    }
+    var now = performance.now(); if (now > lastT) vel = 0.8 * vel + 0.2 * ((e.clientX - lastX) / (now - lastT)); lastX = e.clientX; lastT = now;
+    var n = deckCards().length - 1, p = base - dx / step;
+    if (p < 0) p = p * 0.35; else if (p > n) p = n + (p - n) * 0.35;       // ปลายสุดหนืด ๆ
+    DECK.pos = p;
+    if (!raf) raf = requestAnimationFrame(function () { raf = 0; deckLayout(); });
+  });
+  function end() {
+    if (x0 === null) return; x0 = null;
+    if (!moved) return;
+    DECK.swiped = Date.now(); d.classList.remove('dragging');
+    var p = DECK.pos != null ? DECK.pos : DECK.cur, target = Math.round(p - vel * 0.25 * 1000 / step * 0.18);
+    if (Math.abs(target - p) < 0.5 && Math.abs(vel) > 0.35) target = vel < 0 ? Math.ceil(p) : Math.floor(p);
+    DECK.pos = null; deckGo(target);
+  }
+  d.addEventListener('pointerup', end);
+  d.addEventListener('pointercancel', end);
   $('deck').addEventListener('dragstart', function (e) { if (DECK.mode === 'cf') e.preventDefault(); });
 })();
 $('eps').addEventListener('click', function (e) {                // ช่วงจับก่อน: การ์ดข้าง = หมุนมา · การ์ดกลางที่เปิดแล้ว = แสงวาบแล้วเข้าเล่น
