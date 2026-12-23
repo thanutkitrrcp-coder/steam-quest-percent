@@ -1111,6 +1111,7 @@ function figDecal(mesh, geo, mat, cx, cy, w, h, cvW, cvH, sample, ringFrom) {
   var tex = new THREE.CanvasTexture(cv); if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
   var m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: mat.roughness, metalness: 0,
     emissive: new THREE.Color(0xFFFFFF), emissiveMap: tex, emissiveIntensity: mat.emissiveIntensity || 0.2, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  m.color.copy(mat.color); m.emissive.copy(mat.emissive);
   var d = new THREE.SkinnedMesh(g, m); d.frustumCulled = false; d.renderOrder = 3;
   d.bind(mesh.skeleton, mesh.bindMatrix);
   var skin = ring[3] ? 'rgb(' + (ring[0] / ring[3] | 0) + ',' + (ring[1] / ring[3] | 0) + ',' + (ring[2] / ring[3] | 0) + ')' : '#E8B9A2';
@@ -1315,6 +1316,42 @@ function figEmoHead(st, name, dt, t) {
   if (W.happy > 0.01) v[2] += Math.sin(t * 2.6) * 0.04 * W.happy;
   return v;
 }
+
+// แสงตามบรรยากาศฉาก: ฉากอวกาศ/นีออนแต่ละ EP มีสีแวดล้อมต่างกัน → ย้อมสีแสงรอบตัว + แสงขอบ (rim) สีเดียวกับฉาก
+// ให้ตัวละครกลืนกับฉาก ไม่ดูเหมือนภาพแปะ (ห้องเก็บของ EP01 ใช้แสงแดดอุ่นเดิม)
+var FIG_MOOD = {
+  room: { tint: '#FFFFFF', rim: '#FFE2B8', rk: 0.10, lift: 1.0 },
+  ep01: { tint: '#E9E6FF', rim: '#7FA8FF', rk: 0.30, lift: 0.8 },
+  ep02: { tint: '#E8E0FF', rim: '#B27CFF', rk: 0.34, lift: 0.75 },
+  ep03: { tint: '#E3E6FF', rim: '#66C8FF', rk: 0.32, lift: 0.75 },
+  ep04: { tint: '#E2E8FF', rim: '#5AB8FF', rk: 0.32, lift: 0.75 },
+  ep05: { tint: '#FFE6EE', rim: '#FF6EC4', rk: 0.32, lift: 0.8 },
+  ep06: { tint: '#FFE5D0', rim: '#FF9A4C', rk: 0.30, lift: 0.8 },
+  ep07: { tint: '#E0EBFF', rim: '#4FD8FF', rk: 0.32, lift: 0.75 }
+};
+function figMoodKey(room) {
+  if (room) return 'room';
+  var m = /ep0(\d)/.exec(location.pathname); return m ? 'ep0' + m[1] : 'room';
+}
+function figMood(mat, room) {
+  var U = { uRim: { value: new THREE.Color() }, uRimK: { value: 0 } };
+  mat.userData.moodEI = mat.emissiveIntensity || 0; mat.userData.moodU = U;
+  mat.onBeforeCompile = function (sh) {
+    sh.uniforms.uRim = U.uRim; sh.uniforms.uRimK = U.uRimK;
+    sh.fragmentShader = 'uniform vec3 uRim;\nuniform float uRimK;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
+      'float rimF = 1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0);\n gl_FragColor.rgb += uRim * pow(rimF, 2.6) * uRimK;\n#include <dithering_fragment>');
+  };
+  mat.customProgramCacheKey = function () { return 'figmood'; };
+  mat.needsUpdate = true;
+  figMoodSet(mat, figMoodKey(room));
+}
+function figMoodSet(mat, key) {
+  if (!mat.userData.moodU || mat.userData.mood === key) return;
+  var M = FIG_MOOD[key] || FIG_MOOD.room; mat.userData.mood = key;
+  mat.color.set(M.tint);
+  if (mat.emissive) { mat.emissive.set(M.tint); mat.emissiveIntensity = mat.userData.moodEI * M.lift; }
+  mat.userData.moodU.uRim.value.set(M.rim); mat.userData.moodU.uRimK.value = M.rk;
+}
 function figAttachGLB(rig, cfg, gltf) {
   var src = null; gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse(function (o) { if (o.isMesh && !src) src = o; });
@@ -1367,6 +1404,7 @@ function figAttachGLB(rig, cfg, gltf) {
   mat.side = THREE.DoubleSide;
   // ภาพสีของโมเดล AI มักอบเงาไว้ในตัว → ยกความสว่างเล็กน้อยด้วยแสงในตัวจากภาพสีเดียวกัน (ไม่ให้ดูหมองในฉาก)
   if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = cfg.lift || 0.22; }
+  figMood(mat, rig.outfit !== 'space');
   // ท่าตั้งต้น: คืนกระดูกเป็นศูนย์ชั่วคราว → bind → คืนค่ามุม
   var b = rig.bones, saved = {};
   FIG_BONES.forEach(function (k) { saved[k] = [b[k].rotation.clone(), b[k].scale.clone()]; b[k].rotation.set(0, 0, 0); b[k].scale.set(1, 1, 1); });
@@ -1533,6 +1571,7 @@ function figPercyAttach(o, gltf) {
   var mat = src.material.clone(); mat.metalness = 0; mat.roughness = Math.max(0.35, mat.roughness);
   if ('specularIntensity' in mat) mat.specularIntensity = 0.5;
   if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = P.lift; }
+  figMood(mat, false);
   // ---- โครงกระดูก ----
   var root = new THREE.Bone(), bL = new THREE.Bone(), bR = new THREE.Bone(), pv = figPercyXf(A.pivot);
   bL.position.set(-pv[0], pv[1], pv[2]); bR.position.set(pv[0], pv[1], pv[2]); root.add(bL); root.add(bR);
@@ -1567,6 +1606,7 @@ function figPercyAttach(o, gltf) {
   window.__percyFaceObj = face;
   body.onBeforeRender = function () {
     bL.rotation.z = drv[0].rotation.z + 0.5; bR.rotation.z = drv[1].rotation.z - 0.5;
+    figMoodSet(mat, figMoodKey(typeof Cast !== 'undefined' && Cast.outfit === 'casual'));   // ห้องเก็บของ = แสงอุ่น, หลังวาร์ป = แสงฉากนั้น
     face.update(performance.now() / 1000);
   };
   return true;
@@ -1786,6 +1826,7 @@ function figNovaAttach(r, gltf) {
   var mat = src.material.clone(); mat.metalness = 0; mat.roughness = Math.max(0.45, mat.roughness);
   if ('specularIntensity' in mat) mat.specularIntensity = 0.45;
   if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = 0.2; }
+  figMood(mat, false);
   var H = F.height, b0 = new THREE.Bone(), bH = new THREE.Bone(), bA = new THREE.Bone();
   bH.position.set(F.neck[0] * H, F.neck[1] * H, F.neck[2] * H); bA.position.set(F.shoulder[0] * H, F.shoulder[1] * H, F.shoulder[2] * H);
   b0.add(bH); b0.add(bA);
@@ -1845,6 +1886,7 @@ function figVegaAttach(G, gltf) {
   var mat = src.material.clone(); mat.metalness = 0; mat.roughness = Math.max(0.45, mat.roughness);
   if ('specularIntensity' in mat) mat.specularIntensity = 0.45;
   if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = 0.2; }
+  figMood(mat, false);
   var b0 = new THREE.Bone(), bH = new THREE.Bone(); bH.position.set(F.neck[0] * F.height, F.neck[1] * F.height, F.neck[2] * F.height); b0.add(bH);
   var mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(b0); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton([b0, bH])); mesh.frustumCulled = false;
   var root = new THREE.Group(); root.position.set(F.pos[0], F.pos[1], F.pos[2]); root.rotation.y = Math.atan2(-F.pos[0], -F.pos[2]) - 0.15;
@@ -1912,6 +1954,7 @@ function figOrionAttach(grp, gltf) {
   var mat = src.material.clone(); mat.metalness = 0; mat.roughness = Math.max(0.45, mat.roughness);
   if ('specularIntensity' in mat) mat.specularIntensity = 0.45;
   if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = 0.2; }
+  figMood(mat, false);
   var B = function (x, y, z, par) { var b = new THREE.Bone(); b.position.set(x, y, z); if (par) par.add(b); return b; };
   var root = B(0, 0, 0), aL = B(-J[0].x, J[0].y, J[0].z, root), fL = B(-(J[1].x - J[0].x), J[1].y - J[0].y, J[1].z - J[0].z, aL);
   var aR = B(J[0].x, J[0].y, J[0].z, root), fR = B(J[1].x - J[0].x, J[1].y - J[0].y, J[1].z - J[0].z, aR);
