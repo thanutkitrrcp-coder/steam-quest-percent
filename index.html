@@ -144,6 +144,10 @@
   .deck.cf .ep.is-cur.is-next { border-color:rgba(255,209,102,.95); box-shadow:0 0 0 1px rgba(255,209,102,.5), 0 0 50px rgba(255,190,90,.4), 0 24px 60px rgba(0,0,0,.5); }
   .deck.cf a.ep:hover { transform:var(--t); }
   .deck.cf .ep.far { visibility:hidden; }
+  /* ไฟฟ้าวิ่งรอบการ์ดที่เลือก (วาดบน canvas ซ้อนบนการ์ดตรงกลาง) */
+  .deck .zapfx { position:absolute; pointer-events:none; z-index:40; opacity:0; transition:opacity .25s; transform:translateZ(3px); }
+  .deck .zapfx.on { opacity:1; }
+  .deck:not(.cf) .zapfx { display:none; }
   .deck.cf .ep.pick { z-index:50 !important; animation:pick .5s ease forwards; }
   .deck.cf .ep.pick::after { content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
                  background:radial-gradient(circle at 50% 40%, rgba(255,255,230,.95), rgba(255,220,120,.4) 35%, transparent 70%); animation:flash .5s ease forwards; }
@@ -219,6 +223,7 @@
 
 <script src="hub/epoch.js?v=20261222"></script>
 <script src="hub/unlock.js"></script>
+<script src="hub/zapfx.js"></script>
 <script>
 'use strict';
 // เปลี่ยนเลขนี้ทุกครั้งที่เปลี่ยนภาพการ์ด เพื่อให้เครื่องที่เคยเปิดโหลดภาพใหม่
@@ -316,7 +321,7 @@ $('login').addEventListener('submit', function (e) {
 // ===== การ์ดหมุนเลือกตอน =====
 var DECK = { mode: 'cf', cur: 0, n: 0, inited: false };
 try { DECK.mode = localStorage.getItem('sq_deck') || 'cf'; } catch (e) {}
-function deckCards() { return Array.prototype.slice.call($('eps').children); }
+function deckCards() { return Array.prototype.slice.call($('eps').querySelectorAll(':scope > .ep')); }
 function deckSize() {
   var w = Math.min(420, Math.round(window.innerWidth * 0.74)), d = $('deck');
   d.style.setProperty('--cardW', w + 'px');
@@ -341,7 +346,52 @@ function deckLayout() {
   var passed = SQUnlock.passed(SID);
   $('dots').innerHTML = EPS.map(function (ep, i) { return '<i class="' + (i === DECK.cur ? 'cur' : passed[ep.id] ? 'done' : '') + '"></i>'; }).join('');
 }
-function deckGo(i) { DECK.cur = Math.max(0, Math.min(deckCards().length - 1, i)); deckLayout(); }
+// เสียงเลื่อนการ์ด (สังเคราะห์ด้วย Web Audio ไม่มีไฟล์เสียง): เสียงลม "วืด" ตอนหมุน + เสียง "ติ๊ก" ทุกครั้งที่การ์ดผ่านตรงกลาง
+var DeckSfx = (function () {
+  var ctx = null, noise = null, lastTick = 0;
+  function init() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    try { ctx = new AC(); } catch (e) { return null; }
+    noise = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+    var d = noise.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return ctx;
+  }
+  ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, init, { passive: true }); });   // เบราว์เซอร์ให้เปิดเสียงได้หลังผู้ใช้แตะจอเท่านั้น
+  function ok() { return ctx && ctx.state === 'running'; }
+  // แบบ "โฮโลแกรมพลังงาน": เสียงสังเคราะห์กวาดขึ้น + เบส "ตุ้ม" ตอนการ์ดเข้าที่ + ประกายไฟฟ้าแปล๊บ ๆ
+  function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+  function osc(type, f0, f1, t1, t, peak, a, d, out) { var o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + t1); env(g, t, a, peak, d); o.connect(g).connect(out); o.start(t); o.stop(t + a + d + 0.05); }
+  function nz(type, f0, q, t, peak, a, d, out) { var sr = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); sr.buffer = noise; sr.loopStart = 0; f.type = type; f.Q.value = q; f.frequency.value = f0; env(g, t, a, peak, d); sr.connect(f).connect(g).connect(out); sr.start(t, Math.random() * 0.3); sr.stop(t + a + d + 0.05); }
+  function bus(p0, p1, t, dur) {
+    var g = ctx.createGain(), c = ctx.createDynamicsCompressor(); c.threshold.value = -14; c.ratio.value = 4; g.connect(c); var o = c;
+    if (ctx.createStereoPanner && p0 != null) { var pn = ctx.createStereoPanner(); pn.pan.setValueAtTime(p0, t); pn.pan.linearRampToValueAtTime(p1, t + (dur || 0.01)); c.connect(pn); o = pn; }
+    o.connect(ctx.destination); return g;
+  }
+  function zap(t, k) {                                                            // ประกายไฟฟ้าสั้น ๆ (นอยส์สูงกระตุกเป็นจังหวะ)
+    var b = bus(0, 0, t), sr = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); sr.buffer = noise; f.type = 'highpass'; f.frequency.value = 2500;
+    g.gain.setValueAtTime(0.0001, t); for (var i = 0; i < 7; i++) { var tt = t + i * 0.018 + Math.random() * 0.008; g.gain.setValueAtTime((Math.random() * 0.08 + 0.02) * (k || 1) * (1 - i / 8), tt); g.gain.setValueAtTime(0.0001, tt + 0.006); }
+    sr.connect(f).connect(g).connect(b); sr.start(t, Math.random() * 0.3); sr.stop(t + 0.16);
+  }
+  function tick(k, idx) {
+    if (!ok()) return; var t = ctx.currentTime; if (t - lastTick < 0.045) return; lastTick = t; var i = idx || 0, b = bus(0, 0, t);
+    osc('sine', 150 + i * 6, 60, 0.08, t, 0.4 * (k || 1), 0.003, 0.12, b); nz('bandpass', 2400 + i * 120, 3, t, 0.12 * (k || 1), 0.001, 0.03, b);
+  }
+  function whoosh(dir, idx) {
+    if (!ok()) return; var t = ctx.currentTime; dir = dir || 0; var b = bus(-0.5 * dir, 0.5 * dir, t, 0.25);
+    var o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(220, t + 0.22);
+    f.type = 'lowpass'; f.Q.value = 8; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(3200, t + 0.2); f.frequency.exponentialRampToValueAtTime(500, t + 0.32);
+    env(g, t, 0.05, 0.16, 0.28); o.connect(f).connect(g).connect(b); o.start(t); o.stop(t + 0.4);
+    nz('highpass', 3000, 0.7, t, 0.05, 0.08, 0.18, b);
+    var c = bus(0, 0, t); osc('sine', 120, 42, 0.28, t + 0.2, 0.55, 0.005, 0.4, c); osc('square', 880, 440, 0.04, t + 0.2, 0.05, 0.002, 0.05, c);
+    zap(t + 0.24, 0.8);                                                           // ไฟฟ้าเริ่มวิ่งรอบการ์ด
+  }
+  return { tick: tick, whoosh: whoosh, zap: function (k) { if (ok()) zap(ctx.currentTime + 0.05, k); } };
+})();
+function deckGo(i, quiet) {
+  var prev = DECK.cur; DECK.cur = Math.max(0, Math.min(deckCards().length - 1, i)); deckLayout();
+  if (DECK.cur !== prev && DECK.mode === 'cf' && !quiet) DeckSfx.whoosh(DECK.cur > prev ? 1 : -1, DECK.cur);
+}
 function deckAfterRender(nextId) {
   if (!DECK.inited) {                                             // ครั้งแรก: หมุนไปที่ "ตอนต่อไป" ของนักเรียน
     var idx = 0; EPS.forEach(function (ep, i) { if (ep.id === nextId) idx = i; });
@@ -366,7 +416,7 @@ document.addEventListener('keydown', function (e) {
   function cardStep() { var c = deckCards()[DECK.cur]; return (c ? c.offsetWidth : 300) * (window.innerWidth < 640 ? 0.7 : 0.64); }
   d.addEventListener('pointerdown', function (e) {
     if (DECK.mode !== 'cf' || e.target.closest('.dnav') || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    x0 = lastX = e.clientX; y0 = e.clientY; lastT = performance.now(); vel = 0; moved = false; base = DECK.cur; step = cardStep();
+    x0 = lastX = e.clientX; y0 = e.clientY; lastT = performance.now(); vel = 0; moved = false; base = DECK.cur; step = cardStep(); DECK.tickI = DECK.cur;
   });
   d.addEventListener('pointermove', function (e) {
     if (x0 === null) return;
@@ -380,6 +430,7 @@ document.addEventListener('keydown', function (e) {
     var n = deckCards().length - 1, p = base - dx / step;
     if (p < 0) p = p * 0.35; else if (p > n) p = n + (p - n) * 0.35;       // ปลายสุดหนืด ๆ
     DECK.pos = p;
+    var ri = Math.max(0, Math.min(n, Math.round(p))); if (ri !== DECK.tickI) { DECK.tickI = ri; DeckSfx.tick(1, ri); }   // ติ๊กทุกครั้งที่การ์ดผ่านตรงกลาง
     if (!raf) raf = requestAnimationFrame(function () { raf = 0; deckLayout(); });
   });
   function end() {
@@ -388,7 +439,9 @@ document.addEventListener('keydown', function (e) {
     DECK.swiped = Date.now(); d.classList.remove('dragging');
     var p = DECK.pos != null ? DECK.pos : DECK.cur, target = Math.round(p - vel * 0.25 * 1000 / step * 0.18);
     if (Math.abs(target - p) < 0.5 && Math.abs(vel) > 0.35) target = vel < 0 ? Math.ceil(p) : Math.floor(p);
-    DECK.pos = null; deckGo(target);
+    var fromI = DECK.tickI; DECK.pos = null; deckGo(target, true);
+    if (DECK.cur !== fromI) DeckSfx.tick(0.9, DECK.cur);
+    DeckSfx.zap(0.7);
   }
   d.addEventListener('pointerup', end);
   d.addEventListener('pointercancel', end);
@@ -449,6 +502,38 @@ readSaved();
 SID = sidOf($('room').value, $('no').value);
 render(false);
 lookup();
+
+(function () {                                                    // ไฟฟ้าวิ่งรอบการ์ดที่เลือก: ประกายสองหัววิ่งตามขอบ ลากหางเป็นสายฟ้าหยัก ๆ มีแตกกิ่งเป็นระยะ
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var cv = document.createElement('canvas'), g = cv.getContext('2d'), PAD = 16, raf = 0, card = null, W = 0, H = 0, R = 22, dpr = 1, col = '79,227,255';
+  cv.className = 'zapfx';
+  function host() { return $('eps'); }
+  function place() {
+    var c = host().querySelector('.ep.is-cur');
+    if (!c || DECK.mode !== 'cf' || DECK.pos != null) { cv.classList.remove('on'); card = null; return; }
+    if (cv.parentNode !== host()) host().appendChild(cv);
+    card = c; W = c.offsetWidth; H = c.offsetHeight; R = parseFloat(getComputedStyle(c).borderTopLeftRadius) || 22;
+    col = c.classList.contains('is-next') ? '255,209,102' : '79,227,255';
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.style.left = (c.offsetLeft - PAD) + 'px'; cv.style.top = (c.offsetTop - PAD) + 'px'; cv.style.width = (W + PAD * 2) + 'px'; cv.style.height = (H + PAD * 2) + 'px';
+    var cw = Math.round((W + PAD * 2) * dpr), ch = Math.round((H + PAD * 2) * dpr); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    setTimeout(function () { if (card === c && DECK.pos == null) cv.classList.add('on'); }, 260);   // รอการ์ดหมุนเข้าที่ก่อน
+    if (!raf) raf = requestAnimationFrame(draw);
+  }
+  var ZAP_STYLE = 2;                                                // แบบ "พายุเทสลา" (ชุดแบบทั้งหมดอยู่ใน hub/zapfx.js)
+  function draw(ts) {
+    raf = 0; if (!card) { g.clearRect(0, 0, cv.width, cv.height); return; }
+    if (!document.body.contains(card) || !card.classList.contains('is-cur')) { place(); if (!card) return; }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (window.ZapFX) ZapFX.draw(g, W, H, R, PAD, ts / 1000, ZAP_STYLE, col, true);   // สายฟ้าและขอบเรืองหลายสี (การ์ดตอนต่อไปยังมีกรอบทองของการ์ดเอง)
+    if (!document.hidden) raf = requestAnimationFrame(draw);
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && card && !raf) raf = requestAnimationFrame(draw); });
+  var _layout = deckLayout;
+  deckLayout = function () { _layout.apply(this, arguments); place(); };
+  window.addEventListener('resize', function () { setTimeout(place, 50); });
+  place();
+})();
 </script>
 <script src="hub/picker.js"></script>
 <script src="hub/visit.js"></script>
