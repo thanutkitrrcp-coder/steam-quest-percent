@@ -135,7 +135,7 @@
   .deck.cf main { display:block; position:relative; height:var(--cardH,460px); padding:0; transform-style:preserve-3d; }
   .deck.cf .ep { position:absolute; left:50%; top:0; width:var(--cardW,420px); margin-left:calc(var(--cardW,420px) / -2); min-height:0;
                  backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(16,22,58,.94);   /* ไม่เบลอฉากหลังทีละใบ → ลื่นขึ้นมาก */
-                 transition:transform .38s cubic-bezier(.22,.9,.3,1), opacity .3s, box-shadow .3s, border-color .3s; will-change:transform, opacity; }
+                 transition:transform .42s cubic-bezier(.3,1.32,.55,1), opacity .3s, box-shadow .3s, border-color .3s; will-change:transform, opacity; }
   .deck.cf.dragging .ep { transition:none; }
   .deck.cf .ep::before { content:""; position:absolute; inset:0; z-index:3; border-radius:inherit; background:#070b1f; opacity:var(--dim,0); pointer-events:none; }
   .deck.cf .ep:not(.is-cur) { cursor:pointer; }
@@ -388,6 +388,15 @@ var DeckSfx = (function () {
   }
   return { tick: tick, whoosh: whoosh, zap: function (k) { if (ok()) zap(ctx.currentTime + 0.05, k); } };
 })();
+function deckBuzz() { try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {} }   // สั่นเบา ๆ ตอนลงล็อก (มือถือ Android)
+function deckStepTo(target) {                                   // หมุนไปทีละใบ มีจังหวะลงล็อกทุกใบ
+  clearTimeout(DECK.stepT);
+  (function one() {
+    if (DECK.cur === target || DECK.pos != null) { DeckSfx.zap(0.7); return; }
+    deckGo(DECK.cur + (target > DECK.cur ? 1 : -1), true); DeckSfx.tick(1, DECK.cur); deckBuzz();
+    DECK.stepT = setTimeout(one, 170);
+  })();
+}
 function deckGo(i, quiet) {
   var prev = DECK.cur; DECK.cur = Math.max(0, Math.min(deckCards().length - 1, i)); deckLayout();
   if (DECK.cur !== prev && DECK.mode === 'cf' && !quiet) DeckSfx.whoosh(DECK.cur > prev ? 1 : -1, DECK.cur);
@@ -416,7 +425,7 @@ document.addEventListener('keydown', function (e) {
   function cardStep() { var c = deckCards()[DECK.cur]; return (c ? c.offsetWidth : 300) * (window.innerWidth < 640 ? 0.7 : 0.64); }
   d.addEventListener('pointerdown', function (e) {
     if (DECK.mode !== 'cf' || e.target.closest('.dnav') || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    x0 = lastX = e.clientX; y0 = e.clientY; lastT = performance.now(); vel = 0; moved = false; base = DECK.cur; step = cardStep(); DECK.tickI = DECK.cur;
+    clearTimeout(DECK.stepT); x0 = lastX = e.clientX; y0 = e.clientY; lastT = performance.now(); vel = 0; moved = false; base = DECK.cur; step = cardStep(); DECK.tickI = DECK.cur;
   });
   d.addEventListener('pointermove', function (e) {
     if (x0 === null) return;
@@ -427,10 +436,13 @@ document.addEventListener('keydown', function (e) {
       moved = true; d.classList.add('dragging'); try { d.setPointerCapture(e.pointerId); } catch (er) {}
     }
     var now = performance.now(); if (now > lastT) vel = 0.8 * vel + 0.2 * ((e.clientX - lastX) / (now - lastT)); lastX = e.clientX; lastT = now;
-    var n = deckCards().length - 1, p = base - dx / step;
+    var n = deckCards().length - 1, q = base - dx / step;
+    // จังหวะลงล็อก: ใกล้ตำแหน่งการ์ดแต่ละใบ การ์ดจะ "ค้าง" อยู่ก่อน แล้วค่อยหลุดไปใบถัดไป (เหมือนหมุนปุ่มที่มีร่อง)
+    var qn = Math.floor(q), fr = q - qn, K = 2.6, p = qn + (fr < 0.5 ? 0.5 * Math.pow(2 * fr, K) : 1 - 0.5 * Math.pow(2 * (1 - fr), K));
     if (p < 0) p = p * 0.35; else if (p > n) p = n + (p - n) * 0.35;       // ปลายสุดหนืด ๆ
     DECK.pos = p;
-    var ri = Math.max(0, Math.min(n, Math.round(p))); if (ri !== DECK.tickI) { DECK.tickI = ri; DeckSfx.tick(1, ri); }   // ติ๊กทุกครั้งที่การ์ดผ่านตรงกลาง
+    var ri = Math.round(p);
+    if (ri >= 0 && ri <= n && Math.abs(p - ri) < 0.02 && ri !== DECK.tickI) { DECK.tickI = ri; DeckSfx.tick(1, ri); deckBuzz(); }   // "แกร๊ก" ตอนลงล็อกแต่ละใบ
     if (!raf) raf = requestAnimationFrame(function () { raf = 0; deckLayout(); });
   });
   function end() {
@@ -439,9 +451,11 @@ document.addEventListener('keydown', function (e) {
     DECK.swiped = Date.now(); d.classList.remove('dragging');
     var p = DECK.pos != null ? DECK.pos : DECK.cur, target = Math.round(p - vel * 0.25 * 1000 / step * 0.18);
     if (Math.abs(target - p) < 0.5 && Math.abs(vel) > 0.35) target = vel < 0 ? Math.ceil(p) : Math.floor(p);
-    var fromI = DECK.tickI; DECK.pos = null; deckGo(target, true);
-    if (DECK.cur !== fromI) DeckSfx.tick(0.9, DECK.cur);
-    DeckSfx.zap(0.7);
+    var fromI = DECK.tickI, n2 = deckCards().length - 1; target = Math.max(0, Math.min(n2, target));
+    var near = Math.max(0, Math.min(n2, Math.round(p)));
+    DECK.pos = null;
+    if (Math.abs(target - near) <= 0) { deckGo(target, true); if (DECK.cur !== fromI) { DeckSfx.tick(0.9, DECK.cur); deckBuzz(); } DeckSfx.zap(0.7); }
+    else { deckGo(near, true); if (near !== fromI) { DeckSfx.tick(0.9, near); deckBuzz(); } deckStepTo(target); }   // ปัดแรง: หมุนต่อทีละใบ ลงล็อกทุกใบ
   }
   d.addEventListener('pointerup', end);
   d.addEventListener('pointercancel', end);
