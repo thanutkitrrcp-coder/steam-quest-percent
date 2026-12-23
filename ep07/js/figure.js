@@ -1081,7 +1081,8 @@ function figSkinSampler(map) {                                       // อ่�
     return function (u, v) { var px = Math.max(0, Math.min(255, u * 256 | 0)), py = Math.max(0, Math.min(255, (flip ? 1 - v : v) * 256 | 0)), i = (py * 256 + px) * 4; return [d[i], d[i + 1], d[i + 2]]; };
   } catch (e) { return null; }
 }
-function figDecal(mesh, geo, mat, cx, cy, w, h, cvW, cvH, sample, ringFrom) {
+function figDecal(mesh, geo, mat, cx, cy, w, h, cvW, cvH, sample, ringFrom, ztol) {
+  ztol = ztol || 0.03;
   var pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
   var idx = geo.index ? geo.index.array : null, tc = idx ? idx.length : pos.count, zMax = -9;
   var inR = function (k) { var dx = (pos.getX(k) - cx) / (w / 2), dy = (pos.getY(k) - cy) / (h / 2); return dx * dx + dy * dy; };
@@ -1090,7 +1091,7 @@ function figDecal(mesh, geo, mat, cx, cy, w, h, cvW, cvH, sample, ringFrom) {
   var P = [], N = [], U = [], SI = [], SW = [], ring = [0, 0, 0, 0];
   for (var f = 0; f < tc; f += 3) {
     var t3 = idx ? [idx[f], idx[f + 1], idx[f + 2]] : [f, f + 1, f + 2], ok = true;
-    for (var q = 0; q < 3; q++) { var kk = t3[q]; if (inR(kk) > 1.4 || pos.getZ(kk) < zMax - 0.03 || nor.getZ(kk) < 0.05) { ok = false; break; } }
+    for (var q = 0; q < 3; q++) { var kk = t3[q]; if (inR(kk) > 1.4 || pos.getZ(kk) < zMax - ztol || nor.getZ(kk) < 0.05) { ok = false; break; } }
     if (!ok) continue;
     t3.forEach(function (kk) {
       var o = 0.0007;
@@ -1121,19 +1122,20 @@ function figFaceDecals(rig, mesh, geo, mat, F) {
   var sample = figSkinSampler(mat.map), out = {};
   var M = F.mouth, E = F.eyes;
   // ปาก: แผ่นกว้างกว่าปากที่วาดไว้ 1.7 เท่า (ปิดปากเดิมให้มิดตอนอ้าปาก)
-  out.mouth = figDecal(mesh, geo, mat, M[0], M[1], M[2] * 1.7, M[3] * 1.9, 256, 160, sample, 0.55);
+  out.mouth = figDecal(mesh, geo, mat, M[0], M[1], M[2] * 1.7, M[3] * 1.9, 256, 160, sample, 0.55, F.ztol);
   if (out.mouth) {
     var mm = out.mouth; mm.w = M[2]; mm.mesh.visible = false; mm.mesh.name = 'fig_mouth'; rig.root.add(mm.mesh);
     // สีริมฝีปาก: เข้มกว่าผิวไปทางชมพูอมแดง
     var sc = mm.ring[3] ? [mm.ring[0] / mm.ring[3], mm.ring[1] / mm.ring[3], mm.ring[2] / mm.ring[3]] : [232, 185, 162];
     mm.lip = 'rgb(' + (sc[0] * 0.8 | 0) + ',' + (sc[1] * 0.52 | 0) + ',' + (sc[2] * 0.52 | 0) + ')';
     mm.lipSoft = 'rgba(' + (sc[0] * 0.92 | 0) + ',' + (sc[1] * 0.66 | 0) + ',' + (sc[2] * 0.66 | 0) + ',0.75)';
-    mm.clean = !!F.clean; mm.smile = F.smile || 1;
-    if (mm.clean) { mm.mesh.visible = true; figMouthDraw(mm, 0, 0); }
+    if (F.lip) { mm.lip = F.lip; mm.lipSoft = 'rgba(150,80,66,0.55)'; }
+    mm.clean = !!F.clean; mm.smile = F.smile || 1; mm.hideIdle = !!F.hideIdle;
+    if (mm.clean && !mm.hideIdle) { mm.mesh.visible = true; figMouthDraw(mm, 0, 0); }
   }
   // เปลือกตา: แผ่นละข้าง แนบผิวตาจริง · ซ่อนไว้ แล้วแสดงตามจังหวะกะพริบของ rig.lids
   out.lids = [];
-  [-1, 1].forEach(function (sg) {
+  if (E) [-1, 1].forEach(function (sg) {
     var L = figDecal(mesh, geo, mat, sg * E[0], E[1], E[2] * 1.45, E[3] * 1.55, 128, 96, sample, 0.85);
     if (!L) return;
     var lidCol = L.skin;
@@ -1170,7 +1172,7 @@ function figMouthDraw(mm, open, ow, fe) {
   }
   open = Math.max(open, fe.rest || 0);                                               // ตกใจ: อ้าปากค้างเล็กน้อยแม้ไม่ได้พูด
   var mw = W / 1.7 * 0.5 * (1 - ow * 0.45) * fe.wide, cy = H * 0.5, oh = H * (0.07 + open * 0.36);
-  var smile = fe.smile * (mm.smile || 1), sk = fe.skew ? 7 : 0;
+  var smile = fe.smile > 0 ? fe.smile * (mm.smile || 1) : fe.smile, sk = fe.skew ? 7 : 0;
   var cL = cy - 3 - Math.max(0, smile - 1) * 4 + Math.max(0, -smile) * 9 - sk, cR = cy - 3 - Math.max(0, smile - 1) * 4 + Math.max(0, -smile) * 9 + sk;   // มุมปากซ้าย/ขวา
   if (fe.round && open < 0.08) open = 0.12;
   if (open < 0.08) {                                                                  // ปิดปาก: ยิ้ม / เส้นตรง / มุมปากตก ตามอารมณ์
@@ -1205,7 +1207,7 @@ function figMouthTick(rig, t, talking, dt, W) {
   if (fd && fd.lids) fd.lids.forEach(function (L) { var f = blink ? 1 : lidAmt; L.mesh.visible = f > 0.06; if (L.mesh.visible) figLidDraw(L, f); });
   var mm = fd && fd.mouth; if (!mm) return;
   rig._talkK = (rig._talkK || 0) + ((talking ? 1 : 0) - (rig._talkK || 0)) * Math.min(1, (dt || 0.016) * 10);
-  if (rig._talkK < 0.03) { rig._mouthOpen = 0; mm.mesh.visible = !!mm.clean || fe.rest > 0.05; if (mm.mesh.visible) figMouthDraw(mm, 0, 0, fe); return; }   // ไฟล์ที่ลบปากเดิมแล้ว: แสดงปากปิดตลอด
+  if (rig._talkK < 0.03) { rig._mouthOpen = 0; mm.mesh.visible = (!!mm.clean && !mm.hideIdle) || fe.rest > 0.05; if (mm.mesh.visible) figMouthDraw(mm, 0, 0, fe); return; }   // ไฟล์ที่ลบปากเดิมแล้ว: แสดงปากปิดตลอด
   // จังหวะพยางค์: เปิด-ปิดไม่สม่ำเสมอแบบคนพูดจริง + บางพยางค์ปากกลม
   var a = Math.sin(t * 10.7) * 0.55 + Math.sin(t * 16.3 + 1.3) * 0.3 + Math.sin(t * 4.1) * 0.25;
   var open = Math.max(0, Math.min(1, (a + 0.15))) * rig._talkK, ow = Math.max(0, Math.sin(t * 2.3 + 0.7)) * 0.8;
@@ -1802,8 +1804,55 @@ var FIG_NOVA = {
   height: 1.66,
   // พิกัดเป็นสัดส่วนของความสูง (x: + = ซ้ายของภาพหน้าตรง)
   arm: [[-0.10, 0.69], [-0.185, 0.585], [-0.16, 0.70], [-0.15, 0.80]], armR: [0.045, 0.065], shoulder: [-0.11, 0.69, 0.0],
-  neck: [0, 0.745, -0.01]
+  neck: [0, 0.745, -0.01],
+  flat: [-0.006, 1.402, 0.085, 0.04, 1.408, 0.042],                                   // วงรีลบร่องปากที่ปั้นไว้ (เมตร)
+  face: { mouth: [-0.009, 1.404, 0.121, 0.034], clean: true, smile: 4.2, ztol: 0.07, lip: '#7A3B30' }   // ปากที่วาดในภาพสี+ร่องปากถูกลบแล้ว → วาดปากใหม่ยาวเท่าปากเดิม ขยับตามเสียง   // ปากที่วาดไว้ในภาพสีถูกลบแล้ว → วาดปากขยับตามเสียงแทน (หน่วยเมตร ความสูง 1.66)
 };
+
+// ปรับผิวหน้าให้เรียบในวงรี (ลบร่องปากที่ปั้นไว้ในโมเดล) · ปรับเฉพาะความลึก z ด้วยการเฉลี่ยเพื่อนบ้านซ้ำ ๆ แล้วคำนวณแนวตั้งฉากใหม่
+function figFlattenFace(geo, cx, cy, ax, ay, noseY, noseX) {
+  var pos = geo.attributes.position, nor = geo.attributes.normal, n = pos.count, idx = geo.index ? geo.index.array : null;
+  var key = {}, grp = new Int32Array(n), G = [], i, k;
+  for (i = 0; i < n; i++) {
+    var kk = Math.round(pos.getX(i) * 1e4) + ',' + Math.round(pos.getY(i) * 1e4) + ',' + Math.round(pos.getZ(i) * 1e4);
+    if (key[kk] === undefined) { key[kk] = G.length; G.push([]); } grp[i] = key[kk]; G[key[kk]].push(i);
+  }
+  var NG = G.length, w = new Float32Array(NG), z = new Float32Array(NG), any = false;
+  for (k = 0; k < NG; k++) {
+    var v = G[k][0], dx = (pos.getX(v) - cx) / ax, dy = (pos.getY(v) - cy) / ay, r = Math.sqrt(dx * dx + dy * dy);
+    var t = Math.max(0, Math.min(1, (1.25 - r) / 0.4)); if (noseY && Math.abs(pos.getX(v) - cx) < noseX) t *= Math.max(0, Math.min(1, (noseY - pos.getY(v)) / 0.006));   // ไม่แตะจมูก
+    w[k] = (nor.getZ(v) > 0.1 ? t * t * (3 - 2 * t) : 0); z[k] = pos.getZ(v); if (w[k] > 0) any = true;
+  }
+  if (!any) return;
+  var nb = []; for (k = 0; k < NG; k++) nb.push(w[k] > 0 ? [] : null);
+  var tc = idx ? idx.length : n;
+  for (i = 0; i < tc; i += 3) {
+    var a = grp[idx ? idx[i] : i], b = grp[idx ? idx[i + 1] : i + 1], c = grp[idx ? idx[i + 2] : i + 2];
+    [[a, b], [b, c], [c, a]].forEach(function (e) { if (nb[e[0]]) nb[e[0]].push(e[1]); if (nb[e[1]]) nb[e[1]].push(e[0]); });
+  }
+  for (var it = 0; it < 60; it++) {
+    var z2 = z.slice();
+    for (k = 0; k < NG; k++) if (nb[k] && nb[k].length) { var sm = 0; nb[k].forEach(function (q) { sm += z[q]; }); z2[k] = z[k] + (sm / nb[k].length - z[k]) * 0.7 * w[k]; }
+    z = z2;
+  }
+  for (k = 0; k < NG; k++) if (w[k] > 0) G[k].forEach(function (v) { pos.setZ(v, z[k]); });
+  // แนวตั้งฉากใหม่ (รวมตามกลุ่มจุดที่ซ้อนกัน) ผสมกับของเดิมตามน้ำหนัก
+  var fn = new Float32Array(NG * 3), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  for (i = 0; i < tc; i += 3) {
+    var ia = idx ? idx[i] : i, ib = idx ? idx[i + 1] : i + 1, ic = idx ? idx[i + 2] : i + 2;
+    A.fromBufferAttribute(pos, ia); B.fromBufferAttribute(pos, ib); C.fromBufferAttribute(pos, ic);
+    var f = B.clone().sub(A).cross(C.clone().sub(A));
+    [ia, ib, ic].forEach(function (v) { var g = grp[v]; if (w[g] > 0) { fn[g * 3] += f.x; fn[g * 3 + 1] += f.y; fn[g * 3 + 2] += f.z; } });
+  }
+  for (k = 0; k < NG; k++) if (w[k] > 0) {
+    var L = Math.hypot(fn[k * 3], fn[k * 3 + 1], fn[k * 3 + 2]) || 1;
+    G[k].forEach(function (v) {
+      var m = w[k], x = nor.getX(v) * (1 - m) + fn[k * 3] / L * m, y = nor.getY(v) * (1 - m) + fn[k * 3 + 1] / L * m, zz = nor.getZ(v) * (1 - m) + fn[k * 3 + 2] / L * m, l2 = Math.hypot(x, y, zz) || 1;
+      nor.setXYZ(v, x / l2, y / l2, zz / l2);
+    });
+  }
+  pos.needsUpdate = true; nor.needsUpdate = true;
+}
 function figNovaAttach(r, gltf) {
   var root = r.root, src = null;
   gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(function (m) { if (m.isMesh && !src) src = m; });
@@ -1823,6 +1872,7 @@ function figNovaAttach(r, gltf) {
   }
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   geo.scale(F.height, F.height, F.height);
+  if (F.flat) figFlattenFace(geo, F.flat[0], F.flat[1], F.flat[2], F.flat[3], F.flat[4], F.flat[5]);   // ลบร่องปากเดิม
   var mat = src.material.clone(); mat.metalness = 0; mat.roughness = Math.max(0.45, mat.roughness);
   if ('specularIntensity' in mat) mat.specularIntensity = 0.45;
   if (mat.map) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0xFFFFFF); mat.emissiveIntensity = 0.2; }
@@ -1833,6 +1883,7 @@ function figNovaAttach(r, gltf) {
   var mesh = new THREE.SkinnedMesh(geo, mat); mesh.add(b0); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton([b0, bH, bA])); mesh.frustumCulled = false;
   for (var c = root.children.length - 1; c >= 0; c--) root.remove(root.children[c]);
   root.add(mesh);
+  if (F.face) { try { figFaceDecals(r, mesh, geo, mat, F.face); } catch (e) { console.warn('nova face', e); } }
   // ตัวรับคำสั่งจาก updateNova3D (ไม่ได้อยู่ในฉาก)
   var dH = new THREE.Object3D(), dA = new THREE.Object3D(), dF = new THREE.Object3D(), dL = new THREE.Object3D(), dG = new THREE.Object3D();
   dA.rotation.x = -0.2; dF.rotation.x = -1.75;
@@ -1840,7 +1891,9 @@ function figNovaAttach(r, gltf) {
   r.faceMat = { map: null, needsUpdate: false }; r.shut = false;
   var emoN = {};
   mesh.onBeforeRender = function () {
-    var now = performance.now() / 1000, eh = figEmoHead(emoN, 'ลุงโนวา', Math.min(0.1, now - (emoN.t || now)), now); emoN.t = now;
+    var now = performance.now() / 1000, dtn = Math.min(0.1, now - (emoN.t || now)), eh = figEmoHead(emoN, 'ลุงโนวา', dtn, now); emoN.t = now;
+    var Ln = window.Lab && Lab.nova, talkN = !!((Ln && Ln.talk) || (typeof Cast !== 'undefined' && Cast.speaker === 'ลุงโนวา'));
+    if (r.faceDecal) figMouthTick(r, now, talkN, dtn, emoN._emoW || {});
     bH.rotation.set(dH.rotation.x + eh[0], dH.rotation.y + eh[1], dH.rotation.z + eh[2]);
     bA.rotation.x = (dA.rotation.x + 0.2) * 0.9 + (dF.rotation.x + 1.75) * 0.35 - (emoN._emoW && emoN._emoW.happy || 0) * 0.15;   // ยกเฟืองขึ้นตอนพูด (ดีใจ = ชูสูงขึ้น)
     mesh.skeleton.bones.forEach(function (b) { b.updateMatrixWorld(true); }); mesh.skeleton.update();
