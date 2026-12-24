@@ -10,7 +10,7 @@
   'use strict';
   // ห้องและจำนวนคน (ปีการศึกษา 2569) แก้ได้เมื่อเปลี่ยนปี · 599 = ผู้ทดสอบระบบ (ไม่นับในผลวิจัย)
   var ROOMS = [['501', 'ป.5/1', 25], ['502', 'ป.5/2', 28], ['503', 'ป.5/3', 33], ['599', 'ทดสอบ', 10]];
-  var KEEP_MS = 3 * 3600e3, TEACHER = '6318', TIMEOUT = 7000;
+  var KEEP_MS = 3 * 3600e3, TIMEOUT = 7000;   // รหัสครูตรวจที่เซิร์ฟเวอร์เท่านั้น (ไม่มีในโค้ดหน้าเว็บ)
 
   function $(id) { return document.getElementById(id); }
   function url() {
@@ -121,14 +121,13 @@
     }
     function verify() {
       var s = sid(), code = pin; if (!s || code.length < 4 || busy) return;
-      if (code === TEACHER) return accept('teacher', '🧑‍🏫');
       var u = url();
       busy = true; msg.style.color = '#BFF6FF'; msg.textContent = 'กำลังตรวจรหัส...';
       var done = false, timer = setTimeout(function () { finish(null); }, TIMEOUT);
       function finish(res) {
         if (done) return; done = true; clearTimeout(timer); busy = false; msg.style.color = '';
         if (!res) { accept('offline', ''); return; }
-        if (res.valid) return accept('ok', res.icon);
+        if (res.valid) return accept(res.teacher ? 'teacher' : 'ok', res.icon);
         pin = ''; draw();
         msg.textContent = res.locked || res.left === 0 ? 'ใส่ผิดหลายครั้ง เลขที่นี้ถูกล็อกชั่วคราว รอ 10 นาที หรือให้ครูช่วย' :
           res.error === 'no-pin' ? 'ยังไม่มีรหัสสำหรับเลขที่นี้ ให้ครูสร้างรหัสในชีตก่อน' :

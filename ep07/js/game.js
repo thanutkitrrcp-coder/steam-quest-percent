@@ -245,15 +245,16 @@ var Anim = { zeroUntil: 0, flashRows: [], flashUntil: 0, last: 0, fadeT0: 0, fad
 function flashScreen(color, dur) {
   if (!Env.fade) return;
   Env.fade.material.color.set(color); Anim.fadeT0 = performance.now() / 1000; Anim.fadeDur = dur;
+  var cc = Env.fade.material.color; Anim.fadePeak = (0.3 * cc.r + 0.59 * cc.g + 0.11 * cc.b) > 0.4 ? 0.5 : 0.95;   // แสงวาบสีสว่างไม่เต็มตา (ลดอาการเวียนหัว) · ตัดฉากสีดำยังทึบเหมือนเดิม
 }
 function updateAnims(t) {
   var dt = Anim.last ? Math.min(0.1, t - Anim.last) : 0.016; Anim.last = t;
   if (Env.fade) {
     var fp = Anim.fadeDur ? (t - Anim.fadeT0) / Anim.fadeDur : 1;
-    Env.fade.material.opacity = fp >= 1 ? 0 : Math.sin(Math.min(1, fp) * Math.PI) * 0.95;
+    Env.fade.material.opacity = fp >= 1 ? 0 : Math.sin(Math.min(1, fp) * Math.PI) * (Anim.fadePeak || 0.95);
     Env.fade.visible = Env.fade.material.opacity > 0.01;
   }
-  if (t < Anim.bootUntil) percyEyeColor(Math.floor(t * 12) % 2 ? C.cyan : '#141C44');
+  if (t < Anim.bootUntil) percyEyeColor(Math.floor(t * 6) % 2 ? C.cyan : '#141C44');
   updateEnv(t, dt); Tweens.tick(dt); updateCells(dt); updateCast(t, dt); updateCutscene(t, dt);
   Story.power += (Story.powerTarget - Story.power) * Math.min(1, dt * 1.5);
   if (Story.scene === 'lab') updateLab(t, dt);
@@ -268,7 +269,7 @@ function updateAnims(t) {
     if (on) UI.zero.object3D.scale.setScalar(1 + Math.sin(t * 20) * 0.04);
   }
   if (Anim.flashRows.length) {
-    var lit = t < Anim.flashUntil && Math.floor(t * 4) % 2 === 0;
+    var lit = t < Anim.flashUntil && Math.floor(t * 2) % 2 === 0;   // กะพริบช้าลง (เดิม 4 ครั้ง/วินาที)
     Anim.flashRows.forEach(function (r) { for (var c = 0; c < 10; c++) { var i = r * 10 + c; if (!S.cells[i]) paintCell(i, lit ? 'flash' : null); } });
     if (t >= Anim.flashUntil) { Anim.flashRows.forEach(function (r) { for (var c = 0; c < 10; c++) paintCell(r * 10 + c); }); Anim.flashRows = []; }
   }

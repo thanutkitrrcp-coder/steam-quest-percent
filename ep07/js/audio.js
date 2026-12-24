@@ -51,7 +51,7 @@ var DlgVoice = {
   }
 };
 
-var MUSIC_TRACKS = ['m11_station', 'm3_break', 'm4_puzzle_b', 'm6_result'];
+var MUSIC_TRACKS = ['m12_vault', 'm3_break', 'm6_result'];
 
 var Music = {
   bus: null, cur: null, want: null, ducked: false,

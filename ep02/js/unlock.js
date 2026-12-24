@@ -9,8 +9,7 @@
 'use strict';
 
 var SQUnlock = {
-  // แก้รหัสครูได้ที่บรรทัดนี้ (ต้องแก้ทุกไฟล์ unlock.js ให้ตรงกัน: hub/ และ epXX/js/)
-  TEACHER_CODE: '6318',
+  // รหัสครูไม่อยู่ในโค้ดหน้าเว็บแล้ว: ส่งไปตรวจที่ Apps Script (เปลี่ยนรหัสได้จากเมนู STEAM QUEST → ตั้งรหัสครูใหม่)
   TEACHER_HOURS: 4,
   READY: 7,   // ตอนล่าสุดที่เปิดให้เล่นแล้ว (ขึ้น EP07 เมื่อไรให้แก้เป็น 7)
   URL: 'https://script.google.com/macros/s/AKfycbw5JmqcCTX0XMxvlMxjEv2xXyJSfOQcRXGcLFjZUX0Sxd7TdfotFkC56jWs-GVHjLrXng/exec',
@@ -33,10 +32,23 @@ var SQUnlock = {
   teacherUntil: function () {
     try { var t = JSON.parse(localStorage.getItem('sq_teacher') || 'null'); return t ? t.until : 0; } catch (e) { return 0; }
   },
-  setTeacher: function (code) {
-    if (String(code).trim() !== this.TEACHER_CODE) return false;
-    try { localStorage.setItem('sq_teacher', JSON.stringify({ until: Date.now() + this.TEACHER_HOURS * 3600e3 })); } catch (e) {}
-    return true;
+  // ตรวจรหัสครูกับเซิร์ฟเวอร์ · cb(true/false, เหตุผล) · ใส่ผิดหลายครั้งจะถูกล็อก 10 นาที
+  checkTeacher: function (code, cb) {
+    code = String(code || '').trim(); var u = this.url();
+    if (!/^\d{4}$/.test(code)) return cb(false, 'bad');
+    if (!u || !window.fetch) return cb(false, 'offline');
+    var done = false, t = setTimeout(function () { if (!done) { done = true; cb(false, 'offline'); } }, 8000);
+    fetch(u + '?action=verify&student=000-00&pin=' + encodeURIComponent(code), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (done) return; done = true; clearTimeout(t); cb(!!(j && j.valid && j.teacher), j && j.locked ? 'locked' : ''); })
+      .catch(function () { if (done) return; done = true; clearTimeout(t); cb(false, 'offline'); });
+  },
+  setTeacher: function (code, cb) {
+    var self = this;
+    this.checkTeacher(code, function (ok, why) {
+      if (ok) try { localStorage.setItem('sq_teacher', JSON.stringify({ until: Date.now() + self.TEACHER_HOURS * 3600e3 })); } catch (e) {}
+      if (cb) cb(ok, why);
+    });
   },
   clearTeacher: function () { try { localStorage.removeItem('sq_teacher'); } catch (e) {} },
 
